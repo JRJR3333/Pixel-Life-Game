@@ -2,7 +2,7 @@ name: Publicar
 # Necesita Settings > Pages > Source: GitHub Actions.
 on:
   push:
-    branches: [main]
+    branches: [master]
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
           path: dist
   publicar:
     needs: construir
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:
       pages: write

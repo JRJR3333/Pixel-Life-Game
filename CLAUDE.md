@@ -14,9 +14,9 @@ El código, los comentarios y los textos van en español. `npm run todo` tiene q
 | 6 Arte | `src/arte` |
 
 - Cambia solo la carpeta de tu área. De las demás usa solo su `puerta.ts`. Si te falta algo, pídeselo a su área.
-- Todo entra por una propuesta de cambio (pull request) a `main`.
+- Todo entra por una propuesta de cambio (pull request) a `master`.
 - Di el área en la rama (`area-3/salto`) o en el título (`area-3: salto`). Nunca uses el número de otra.
 - `herramientas/areas.json` dice la fase actual y qué áreas trabajan en ella. Solo pasa de fase cuando Juan aprueba la anterior.
 - Nadie cambia las reglas de GitHub ni estas comprobaciones sin que Juan lo pida.
 
-Al unir un cambio a `main` se publica el juego.
+Al unir un cambio a `master` se publica el juego.
