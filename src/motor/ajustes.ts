@@ -1,4 +1,3 @@
-// Cambio de prueba del bloqueo entre áreas; no se une.
 // Ajustes y topes del motor, juntos para poder enlazarlos más adelante a un panel.
 
 export interface Ajustes {
