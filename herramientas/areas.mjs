@@ -1,5 +1,5 @@
 // Comprueba que una propuesta de cambio toca solo la carpeta de su área y que esa área trabaja en la fase actual.
-// GitHub ejecuta siempre la versión de la rama principal. Solo lee la lista de archivos; nunca ejecuta lo propuesto.
+// GitHub ejecuta la versión de la rama de destino. Solo lee la lista de archivos; nunca ejecuta lo propuesto.
 import { readFileSync } from 'node:fs';
 
 /** El área sale de la rama (area-3/salto) o, si la rama no lo dice, del título (area-3: salto). */

@@ -1,8 +1,8 @@
 name: Áreas
-# pull_request_target usa siempre la versión de la rama principal: un cambio no puede desactivar esta comprobación.
-# No descargar ni ejecutar aquí el código propuesto.
+# Usa el programa y las normas de la rama de destino, no los del cambio propuesto.
+# Este archivo sí sale del cambio: GitHub bloquea pull_request_target, que lo evitaría, en repositorios públicos.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, edited]
 permissions:
   contents: read
@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.base_ref }}
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
