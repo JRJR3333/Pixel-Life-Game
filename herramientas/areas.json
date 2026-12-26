@@ -1,0 +1,12 @@
+{
+  "fase": 1,
+  "trabajan": [1, 3],
+  "carpetas": {
+    "1": ["src/motor/", "src/comun/"],
+    "2": ["src/mundo/"],
+    "3": ["src/jugador/"],
+    "4": ["src/poblados/"],
+    "5": ["src/historia/"],
+    "6": ["src/arte/"]
+  }
+}

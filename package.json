@@ -1,0 +1,21 @@
+{
+  "name": "juego",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "tipos": "tsc --noEmit",
+    "probar": "node --test \"pruebas/**/*.prueba.ts\" \"src/**/*.prueba.ts\"",
+    "limites": "node herramientas/limites.mjs",
+    "construir": "node construir.mjs",
+    "todo": "npm run tipos && npm run limites && npm run probar && npm run construir"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}

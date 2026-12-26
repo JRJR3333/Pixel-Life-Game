@@ -1,0 +1,25 @@
+name: Áreas
+# pull_request_target usa siempre la versión de la rama principal: un cambio no puede desactivar esta comprobación.
+# No descargar ni ejecutar aquí el código propuesto.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  areas:
+    name: areas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node herramientas/areas.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PROPUESTA: ${{ github.event.pull_request.number }}

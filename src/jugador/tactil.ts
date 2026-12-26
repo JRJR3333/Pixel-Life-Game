@@ -1,0 +1,123 @@
+// Pantalla táctil: joystick a la izquierda, botones a la derecha y mirar arrastrando en lo demás.
+import { FICHA_CONTROLES, leerFicha } from './fichas.ts';
+import type { Avisos, Mandos } from './mandos.ts';
+
+export class Tactil {
+  readonly raiz: HTMLElement;
+  activo = false;
+  private readonly ficha = leerFicha('controles', FICHA_CONTROLES);
+  private readonly base: HTMLElement;
+  private readonly palanca: HTMLElement;
+  private readonly agachar: HTMLElement;
+  private readonly mandos: Mandos;
+  private readonly fin = new AbortController();
+  private dedoAndar = -1;
+  private centroX = 0;
+  private centroY = 0;
+  private dedoMirar = -1;
+  private x = 0;
+  private y = 0;
+
+  constructor(padre: HTMLElement, mandos: Mandos, avisos: Avisos) {
+    this.mandos = mandos;
+    this.raiz = nodo(padre, 'div', 'ju-tactil');
+    const mirar = nodo(this.raiz, 'div', 'ju-zona-mirar');
+    const zona = nodo(this.raiz, 'div', 'ju-zona-andar');
+    this.base = nodo(this.raiz, 'div', 'ju-base');
+    this.palanca = nodo(this.base, 'div', 'ju-palanca');
+    const r = this.ficha.radioJoystick;
+    this.base.style.width = this.base.style.height = `${r * 2}px`;
+
+    const saltar = boton(this.raiz, 'ju-saltar', 'Saltar');
+    this.agachar = boton(this.raiz, 'ju-agachar', 'Agachar');
+    const signal = this.fin.signal;
+    const alSoltar = (el: HTMLElement, f: (ev: PointerEvent) => void) => {
+      for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(t, f, { signal });
+    };
+
+    zona.addEventListener('pointerdown', (ev) => {
+      if (this.dedoAndar !== -1) return;
+      avisos.usado(true);
+      this.dedoAndar = ev.pointerId;
+      zona.setPointerCapture(ev.pointerId);
+      // El joystick aparece donde cae el pulgar.
+      this.centroX = ev.clientX; this.centroY = ev.clientY;
+      const c = this.raiz.getBoundingClientRect();
+      Object.assign(this.base.style, { left: `${ev.clientX - c.left - r}px`, top: `${ev.clientY - c.top - r}px`, bottom: 'auto' });
+    }, { signal });
+    zona.addEventListener('pointermove', (ev) => { if (ev.pointerId === this.dedoAndar) this.andar(ev.clientX, ev.clientY); }, { signal });
+    alSoltar(zona, (ev) => { if (ev.pointerId === this.dedoAndar) this.soltarAndar(); });
+
+    mirar.addEventListener('pointerdown', (ev) => {
+      if (ev.pointerType === 'mouse' || this.dedoMirar !== -1) return;
+      avisos.usado(true);
+      this.dedoMirar = ev.pointerId;
+      mirar.setPointerCapture(ev.pointerId);
+      this.x = ev.clientX; this.y = ev.clientY;
+    }, { signal });
+    mirar.addEventListener('pointermove', (ev) => {
+      if (ev.pointerId !== this.dedoMirar || !this.activo) return;
+      mandos.mirar(ev.clientX - this.x, ev.clientY - this.y, this.ficha.dedo);
+      this.x = ev.clientX; this.y = ev.clientY;
+    }, { signal });
+    alSoltar(mirar, (ev) => { if (ev.pointerId === this.dedoMirar) this.dedoMirar = -1; });
+
+    saltar.addEventListener('pointerdown', (ev) => {
+      saltar.setPointerCapture(ev.pointerId);
+      saltar.classList.add('ju-pulsado');
+      mandos.quiere.saltar = true;
+    }, { signal });
+    alSoltar(saltar, () => { saltar.classList.remove('ju-pulsado'); mandos.quiere.saltar = false; });
+    // Agacharse se queda puesto: mantenerlo ocuparía el pulgar que anda.
+    this.agachar.addEventListener('pointerdown', () => {
+      mandos.quiere.agachar = !mandos.quiere.agachar;
+      this.agachar.classList.toggle('ju-pulsado', mandos.quiere.agachar);
+    }, { signal });
+  }
+
+  private andar(x: number, y: number): void {
+    const f = this.ficha, q = this.mandos.quiere;
+    let dx = (x - this.centroX) / f.radioJoystick, dy = (y - this.centroY) / f.radioJoystick;
+    const largo = Math.hypot(dx, dy);
+    if (largo > 1) { dx /= largo; dy /= largo; }
+    this.palanca.style.transform = `translate(${dx * f.radioJoystick}px, ${dy * f.radioJoystick}px)`;
+    const fuerza = Math.min(largo, 1);
+    const k = fuerza <= f.zonaMuerta ? 0 : (fuerza - f.zonaMuerta) / (1 - f.zonaMuerta) / fuerza;
+    q.lado = dx * k;
+    q.adelante = -dy * k;
+    q.correr = fuerza >= f.bordeCorrer && -dy > 0.7;
+    this.base.classList.toggle('ju-pulsado', q.correr);
+  }
+
+  private soltarAndar(): void {
+    this.dedoAndar = -1;
+    const q = this.mandos.quiere;
+    q.adelante = q.lado = 0;
+    q.correr = false;
+    this.palanca.style.transform = '';
+    this.base.classList.remove('ju-pulsado');
+    this.base.style.left = this.base.style.top = this.base.style.bottom = '';
+  }
+
+  liberar(): void {
+    this.soltarAndar();
+    this.dedoMirar = -1;
+    this.agachar.classList.remove('ju-pulsado');
+  }
+
+  destruir(): void { this.fin.abort(); this.raiz.remove(); }
+}
+
+export function nodo<K extends keyof HTMLElementTagNameMap>(padre: HTMLElement, tipo: K, clase: string, texto = ''): HTMLElementTagNameMap[K] {
+  const n = document.createElement(tipo);
+  n.className = clase;
+  if (texto) n.textContent = texto;
+  padre.append(n);
+  return n;
+}
+
+export function boton(padre: HTMLElement, clase: string, texto: string): HTMLButtonElement {
+  const b = nodo(padre, 'button', `ju-boton ${clase}`, texto);
+  b.type = 'button';
+  return b;
+}
