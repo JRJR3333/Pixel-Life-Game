@@ -1,6 +1,6 @@
 // Hilo aparte: genera y malla, para que la imagen no se pare.
 import { aspectoDe } from '../arte/puerta.ts';
-import { MUNDO, type Generador } from '../comun/puerta.ts';
+import { Estado, MUNDO, type Generador } from '../comun/puerta.ts';
 import { BLOQUES, crearGenerador } from '../mundo/puerta.ts';
 import { CON_MARGEN, crearTablas, juntar, mallarZona, nuevoRelieve, tapa, ZONA, type Caras, type Relieve } from './mallar.ts';
 
@@ -11,11 +11,13 @@ export interface ZonaHecha { zy: number; datos: Uint8Array | number }
 /** El relieve con árboles visto desde arriba, para dibujar mapas. Mismos números que Generador.relieve. */
 export interface EncargoMapa { id: number; mapa: { x0: number; z0: number; paso: number; lado: number } }
 export interface EntregaMapa { id: number; mapa: Relieve }
+/** Lo que alumbra, junto por dados de 4 cubos. De cuatro en cuatro: x y z desde la esquina de la columna, y desde el fondo, y metros que alumbra. */
+export type Luces = Float32Array;
 /**
  * suelo: altura de la columna más baja. Las alturas de las caras cuentan desde el fondo del mundo.
  * En una columna entera, las últimas CARAS_TAPA caras de `opaca` son la tapa.
  */
-export interface Entrega { id: number; ms: number; zonas: ZonaHecha[]; suelo: number; opaca: Caras | null; agua: Caras | null }
+export interface Entrega { id: number; ms: number; zonas: ZonaHecha[]; suelo: number; opaca: Caras | null; agua: Caras | null; luces: Luces }
 export type AlObrero = { semilla: string } | Encargo | EncargoMapa;
 export type DelObrero = Entrega | EntregaMapa;
 
@@ -35,6 +37,20 @@ function sacarDatos(): Uint8Array | number {
   return igual ? d[0] : d;
 }
 
+const ALUMBRA = BLOQUES.map((b) => b.luz ?? 0), TAPA_LUZ = BLOQUES.map((b) => b.estado === Estado.solido);
+/** Apunta en `salida` los bloques de `cubos` que alumbran y no están encerrados. */
+function sacarLuces(y0: number, salida: number[]): void {
+  const A = CON_MARGEN, juntos = new Map<number, { x: number; y: number; z: number; n: number; radio: number }>();
+  for (let y = 0; y < ZONA; y++) for (let z = 0; z < ZONA; z++) for (let x = 0, p = 1 + A * (z + 1 + A * (y + 1)); x < ZONA; x++, p++) {
+    const radio = ALUMBRA[cubos[p]];
+    if (!radio || [1, -1, A, -A, A * A, -A * A].every((v) => TAPA_LUZ[cubos[p + v]] || ALUMBRA[cubos[p + v]])) continue;
+    const clave = (x >> 2) + 8 * ((z >> 2) + 8 * (y >> 2)), j = juntos.get(clave) ?? { x: 0, y: 0, z: 0, n: 0, radio: 0 };
+    j.x += x + 0.5; j.y += y + 0.5; j.z += z + 0.5; j.n++; j.radio = Math.max(j.radio, radio);
+    juntos.set(clave, j);
+  }
+  for (const j of juntos.values()) salida.push(j.x / j.n, y0 + j.y / j.n, j.z / j.n, j.radio);
+}
+
 const SIN_CAMBIOS = new Int32Array(0);
 
 function hacer(gen: Generador, e: Encargo): Entrega {
@@ -52,7 +68,7 @@ function hacer(gen: Generador, e: Encargo): Entrega {
     desde = Math.max(0, Math.floor((min - 8) / ZONA));
     hasta = Math.min(MUNDO.alto / ZONA - 1, Math.floor((max - 1) / ZONA));
   }
-  const zonas: ZonaHecha[] = [], opacas: { caras: Caras | null; y0: number }[] = [], aguas: typeof opacas = [];
+  const zonas: ZonaHecha[] = [], opacas: { caras: Caras | null; y0: number }[] = [], aguas: typeof opacas = [], luces: number[] = [];
   for (let zy = desde; zy <= hasta; zy++) {
     const y0 = zy * ZONA;
     gen.rellenar(x0, y0 - 1, z0, A, cubos);
@@ -60,12 +76,14 @@ function hacer(gen: Generador, e: Encargo): Entrega {
       const y = cambios[i + 1] - y0 + 1;
       if (y >= 0 && y < A) cubos[cambios[i] + A * (cambios[i + 2] + A * y)] = cambios[i + 3];
     }
-    zonas.push({ zy, datos: sacarDatos() });
+    const datos = sacarDatos();
+    zonas.push({ zy, datos });
+    if (typeof datos !== 'number' || ALUMBRA[datos]) sacarLuces(y0, luces);
     const { opaca, agua } = mallarZona(cubos, suelo.alturas, y0, tablas);
     opacas.push({ caras: opaca, y0 }); aguas.push({ caras: agua, y0 });
   }
   if (e.zy === undefined) opacas.push({ caras: tapa(desde * ZONA, CAPA_TAPA), y0: 0 });
-  return { id: e.id, zonas, suelo: min, opaca: juntar(opacas), agua: juntar(aguas), ms: performance.now() - antes };
+  return { id: e.id, zonas, suelo: min, opaca: juntar(opacas), agua: juntar(aguas), luces: Float32Array.from(luces), ms: performance.now() - antes };
 }
 
 let generador: Generador | null = null;
@@ -77,7 +95,7 @@ self.onmessage = (ev: MessageEvent<AlObrero>) => {
     (self as unknown as Worker).postMessage({ id, mapa } satisfies EntregaMapa, [mapa.alturas.buffer, mapa.bloques.buffer, mapa.agua.buffer]);
     return;
   }
-  const r = hacer(generador!, ev.data), pasar: Transferable[] = [];
+  const r = hacer(generador!, ev.data), pasar: Transferable[] = [r.luces.buffer];
   for (const c of [r.opaca, r.agua]) if (c) pasar.push(c.posiciones.buffer, c.datos.buffer);
   for (const z of r.zonas) if (typeof z.datos !== 'number') pasar.push(z.datos.buffer);
   (self as unknown as Worker).postMessage(r, pasar);

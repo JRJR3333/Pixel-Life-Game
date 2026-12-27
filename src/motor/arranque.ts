@@ -1,6 +1,6 @@
 // Arranque y bucle. Une las áreas: es el único sitio que las conoce a todas.
 import { PCFShadowMap, WebGLRenderer } from 'three';
-import { CUBO, Estado, type Punto } from '../comun/puerta.ts';
+import { crearSucesos, CUBO, Estado, type Punto } from '../comun/puerta.ts';
 import { crearJugador, type Jugador } from '../jugador/puerta.ts';
 import { crearAlcance } from './alcance.ts';
 import { elegirAjustes, LADO_MUNDO } from './ajustes.ts';
@@ -9,8 +9,17 @@ import { crearCalidad } from './calidad.ts';
 import { Cambios } from './cambios.ts';
 import { crearEscena } from './escena.ts';
 import { abrirGuardado } from './guardado.ts';
+import { crearLuces } from './luces.ts';
 import { crearMedidas } from './medidas.ts';
+import { abrirPartida, partidaSinGuardar, type Partida } from './partida.ts';
 import { crearTerreno, type Terreno } from './terreno.ts';
+import { crearVivo, type Fabricas } from './vivo.ts';
+
+/** Lo pone construir.mjs: falso en lo publicado mientras Juan no apruebe la versión 0.1. */
+declare const CON_VIDA: boolean;
+/** Las partes vivas de cada área, según van llegando. */
+const FABRICAS: Fabricas = {};
+const GUARDAR_CADA = 5; // s
 
 /** Provisional: cada partida tendrá la suya cuando se pueda guardar. */
 const SEMILLA = 'pixel-life';
@@ -38,7 +47,9 @@ function despejar({ nacimiento, estadoEn }: Terreno): Punto {
   return { ...nacimiento, y: y * CUBO };
 }
 
-function arrancar(cambios: Cambios) {
+const esPunto = (p: unknown): p is Punto => !!p && [(p as Punto).x, (p as Punto).y, (p as Punto).z].every(Number.isFinite);
+
+function arrancar(cambios: Cambios, partida: Partida) {
   const lienzo = por<HTMLCanvasElement>('lienzo');
   const ajustes = elegirAjustes(matchMedia('(pointer: coarse)').matches);
   const dibujante = new WebGLRenderer({ canvas: lienzo, antialias: true, powerPreference: 'high-performance' });
@@ -50,6 +61,19 @@ function arrancar(cambios: Cambios) {
   escena.add(terreno.objeto);
   dibujante.initTexture(terreno.textura);
   let jugador: Jugador | null = null;
+  const dondeEstaba = partida.guardadas.pies, pies: Punto = { ...(CON_VIDA && esPunto(dondeEstaba) ? dondeEstaba : terreno.nacimiento) };
+  const sucesos = crearSucesos();
+  const vivo = CON_VIDA ? crearVivo({
+    semilla: SEMILLA, sucesos, estadoEn: terreno.estadoEn, cubos: terreno.cubos, jugador: pies, sueloEn: terreno.sueloEn,
+  }, FABRICAS, partida.guardadas) : null;
+  const luces = vivo && crearLuces(ajustes.luces, terreno.focos);
+  if (vivo) {
+    terreno.alCambiar = (c, antes, ahora) => sucesos.emitir('cubo', { ...c, antes, ahora });
+    escena.add(luces!.objeto, ...vivo.objetos);
+  }
+  const guardar = () => { if (vivo && jugador) partida.guardar({ ...vivo.guardar(), pies: { ...pies } }); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) guardar(); });
+  addEventListener('pagehide', guardar);
   const cargando = por('cargando');
   /** Cuando ya está cargado todo lo que se ve. */
   const empezar = (): Jugador => {
@@ -77,6 +101,7 @@ function arrancar(cambios: Cambios) {
     Nitidez: dibujante.getPixelRatio(),
     Pantalla: `${lienzo.width} × ${lienzo.height}`,
     ...terreno.datos(),
+    ...vivo?.datos(),
     ...jugador?.datos(),
   }));
 
@@ -87,7 +112,7 @@ function arrancar(cambios: Cambios) {
   addEventListener('resize', ajustar);
   ajustar();
 
-  let anterior = 0, hondura = 0, despejado = ajustes.vista;
+  let sinGuardar = 0, anterior = 0, hondura = 0, despejado = ajustes.vista;
   // Con la página oculta no hay imágenes: al volver se sigue donde estaba, sin dar un salto.
   document.addEventListener('visibilitychange', () => { anterior = 0; medidas.reiniciar(); });
 
@@ -96,7 +121,7 @@ function arrancar(cambios: Cambios) {
       const ms = anterior ? ahora - anterior : 0;
       anterior = ahora;
       if (!jugador) {
-        terreno.actualizar(terreno.nacimiento);
+        terreno.actualizar(pies);
         cargando.textContent = `Preparando el mundo: ${Math.floor(terreno.preparado * 100)} %`;
         if (terreno.preparado < 1) return;
         jugador = empezar();
@@ -105,7 +130,14 @@ function arrancar(cambios: Cambios) {
       alcance.anotar(ms);
       terreno.verHasta(alcance.metros);
       const a = performance.now();
-      jugador.avanzar(Math.min(ms / 1000, ajustes.pasoMaximo));
+      const segundos = Math.min(ms / 1000, ajustes.pasoMaximo);
+      jugador.avanzar(segundos);
+      Object.assign(pies, jugador.posicion);
+      if (vivo && jugador.jugando) {
+        vivo.avanzar(segundos);
+        if ((sinGuardar += segundos) > GUARDAR_CADA) { sinGuardar = 0; guardar(); }
+      }
+      luces?.actualizar(segundos);
       const b = performance.now();
       terreno.actualizar(jugador.posicion);
       const t = performance.now();
@@ -126,10 +158,11 @@ function arrancar(cambios: Cambios) {
 }
 
 // Si el navegador no deja guardar (por ejemplo, en modo privado), se juega igual.
-const cambios = new Cambios();
+const cambios = new Cambios(), mundo = `${SEMILLA}/${VERSION_GENERADOR}`;
 const hasta = AbortSignal.timeout(5000);
 const limite = new Promise<never>((_, no) => { hasta.addEventListener('abort', () => no(hasta.reason)); });
-Promise.race([abrirGuardado(`${SEMILLA}/${VERSION_GENERADOR}`, cambios, BLOQUES, hasta), limite])
-  .catch((error: unknown) => { console.error('Sin guardado:', error); })
-  .then(() => arrancar(cambios))
-  .catch(avisar);
+const sinGuardado = (error: unknown) => { console.error('Sin guardado:', error); };
+Promise.all([
+  Promise.race([abrirGuardado(mundo, cambios, BLOQUES, hasta), limite]).catch(sinGuardado),
+  CON_VIDA ? Promise.race([abrirPartida(mundo), limite]).catch(sinGuardado) : null,
+]).then(([, partida]) => arrancar(cambios, partida || partidaSinGuardar())).catch(avisar);
