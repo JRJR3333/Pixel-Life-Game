@@ -41,7 +41,7 @@ ${agua ? 'if (cara == 2) transformed.y -= 0.2;' : ''}`);
 uniform highp sampler2DArray capas;
 varying vec2 vTex;
 flat varying vec3 vDato;
-const float LUZ[5] = float[5](0.06, 0.22, 0.6, 1.0, 1.0);`)
+const float LUZ[5] = float[5](0.12, 0.28, 0.6, 1.0, 1.0);`)
       .replace('#include <map_fragment>', `diffuseColor.rgb *= texture(capas, vec3(vTex, vDato.x)).rgb * LUZ[int(vDato.y + 0.5)];
 ${agua ? 'diffuseColor.a = vDato.z;' : ''}`)
       .replace('#include <emissivemap_fragment>', 'if (vDato.y > 3.5) totalEmissiveRadiance += diffuseColor.rgb;');

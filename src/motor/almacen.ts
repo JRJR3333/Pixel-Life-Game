@@ -3,7 +3,7 @@ import { Estado, MUNDO, type Bloque, type EstadoEn } from '../comun/puerta.ts';
 import { ZONA } from './mallar.ts';
 
 /** Una columna de zonas. Por encima de `hasta` solo hay aire. */
-interface Columna { hasta: number; zonas: Map<number, Uint16Array | number> }
+interface Columna { hasta: number; suelo: number; zonas: Map<number, Uint16Array | number> }
 const POR_LADO = MUNDO.lado / ZONA, VUELTA = MUNDO.lado - 1;
 
 export class Almacen {
@@ -17,15 +17,18 @@ export class Almacen {
 
   static clave = (tx: number, tz: number): number => (tx & (POR_LADO - 1)) + (tz & (POR_LADO - 1)) * POR_LADO;
 
-  guardar(clave: number, zonas: { zy: number; datos: Uint16Array | number }[]): void {
+  guardar(clave: number, zonas: { zy: number; datos: Uint16Array | number }[], suelo = 0): void {
     let c = this.columnas.get(clave);
     if (!c) {
-      this.columnas.set(clave, c = { hasta: Math.max(...zonas.map((z) => z.zy)), zonas: new Map() });
+      this.columnas.set(clave, c = { hasta: Math.max(...zonas.map((z) => z.zy)), suelo, zonas: new Map() });
       this.ultima = -1;
     }
     for (const z of zonas) c.zonas.set(z.zy, z.datos);
   }
   soltar(clave: number): void { this.columnas.delete(clave); this.ultima = -1; }
+
+  /** Altura del suelo más bajo de la columna de zonas donde cae ese cubo; 0 si no está cargada. */
+  sueloMinimo(x: number, z: number): number { return this.columnas.get(Almacen.clave(x >> 5, z >> 5))?.suelo ?? 0; }
 
   /** ¿Falta esta zona de una columna que sí está? */
   falta(clave: number, zy: number): boolean {

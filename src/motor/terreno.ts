@@ -28,6 +28,8 @@ export interface Terreno {
   nacimiento: Punto;
   /** Una vez por imagen. */
   actualizar(p: Punto): void;
+  /** De 0 (al aire libre) a 1 (bien metido bajo tierra). */
+  hondura(p: Punto): number;
   /** De 0 a 1: cuánto falta para poder andar sin caerse. */
   readonly preparado: number;
   datos(): Datos;
@@ -36,6 +38,7 @@ export interface Terreno {
 const MAX_CARAS = 1 << 16;
 const MS_POR_IMAGEN = 2; // tiempo para montar lo que entregan los obreros
 const POR_OBRERO = 2; // encargos a la vez, para que ninguno espere parado
+const RADIO_HONDO = 3; // columnas alrededor del jugador que se cargan también bajo tierra
 const GUARDADOS = 160; // trozos que se conservan sin verse, por si se vuelve atrás
 
 export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
@@ -123,7 +126,7 @@ export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
       objeto.add(t.mallas);
     }
     if (e.zonas) {
-      almacen.guardar(Almacen.clave(t.tx, t.tz), e.zonas);
+      almacen.guardar(Almacen.clave(t.tx, t.tz), e.zonas, e.suelo);
       for (const h of e.zonas) {
         if (h.opaca) montar(t.mallas, h.opaca, material, h.zy * ZONA, true);
         if (h.agua) montar(t.mallas, h.agua, materialAgua, h.zy * ZONA, true);
@@ -220,7 +223,7 @@ export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
     hondas = [];
     const px = Math.floor(x / ZONA), py = Math.floor(y / ZONA), pz = Math.floor(z / ZONA);
     let hechas = 0, total = 0;
-    for (let k = pz - 2; k <= pz + 2; k++) for (let i = px - 2; i <= px + 2; i++) {
+    for (let k = pz - RADIO_HONDO; k <= pz + RADIO_HONDO; k++) for (let i = px - RADIO_HONDO; i <= px + RADIO_HONDO; i++) {
       const t = buscar(0, i, k), junto = Math.abs(i - px) < 2 && Math.abs(k - pz) < 2;
       if (junto) { total++; if (t.mallas) hechas++; }
       if (!t.mallas) continue;
@@ -251,6 +254,10 @@ export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
       if (!movido && !cambio) return;
       ultimaX = x; ultimaY = y; ultimaZ = z; cambio = false;
       decidir();
+    },
+    hondura(p) {
+      const cx = Math.floor(p.x / CUBO), cz = Math.floor(p.z / CUBO);
+      return Math.min(1, Math.max(0, (almacen.sueloMinimo(cx, cz) - p.y / CUBO - 8) / 12));
     },
     datos: () => ({
       'Zonas en memoria': almacen.zonas,

@@ -41,7 +41,7 @@ function arrancar() {
     });
     escena.add(j.figura);
     // Todo preparado antes de jugar, para que no haya un tirón la primera vez que se ve cada cosa.
-    seguir(j.posicion);
+    seguir(j.posicion, 0);
     dibujante.compile(escena, j.camara);
     cargando.hidden = true;
     return j;
@@ -68,7 +68,7 @@ function arrancar() {
   addEventListener('resize', ajustar);
   ajustar();
 
-  let anterior = 0;
+  let anterior = 0, hondura = 0;
   // Con la página oculta no hay imágenes: al volver se sigue donde estaba, sin dar un salto.
   document.addEventListener('visibilitychange', () => { anterior = 0; medidas.reiniciar(); });
 
@@ -88,7 +88,8 @@ function arrancar() {
       const b = performance.now();
       terreno.actualizar(jugador.posicion);
       const t = performance.now();
-      seguir(jugador.posicion);
+      hondura += (terreno.hondura(jugador.posicion) - hondura) * (1 - Math.exp(-ms / 400));
+      seguir(jugador.posicion, hondura);
       dibujante.render(escena, jugador.camara);
       const c = performance.now();
       msJugador += (b - a - msJugador) * 0.05;

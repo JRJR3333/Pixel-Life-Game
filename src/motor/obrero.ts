@@ -8,7 +8,8 @@ import { CON_MARGEN, crearTablas, mallarLejos, mallarZona, nuevoRelieve, ZONA, t
 export interface Encargo { id: number; nivel: number; tx: number; tz: number; zy?: number }
 /** datos: los cubos de la zona, o un solo número si son todos iguales. */
 export interface ZonaHecha { zy: number; datos: Uint16Array | number; opaca: Caras | null; agua: Caras | null }
-export interface Entrega { id: number; ms: number; zonas?: ZonaHecha[]; opaca?: Caras | null; agua?: Caras | null }
+/** suelo: altura de la columna más baja de la zona. */
+export interface Entrega { id: number; ms: number; zonas?: ZonaHecha[]; suelo?: number; opaca?: Caras | null; agua?: Caras | null }
 export type AlObrero = { semilla: string } | Encargo;
 
 const cubos = new Uint16Array(CON_MARGEN ** 3), suelo = nuevoRelieve(), copas = nuevoRelieve();
@@ -53,7 +54,7 @@ function hacer(gen: Generador, e: Encargo): Entrega {
     gen.rellenar(x0 - 1, zy * ZONA - 1, z0 - 1, A, cubos);
     zonas.push({ zy, datos: sacarDatos(), ...mallarZona(cubos, suelo.alturas, zy * ZONA, tablas) });
   }
-  return { id: e.id, zonas, ms: performance.now() - antes };
+  return { id: e.id, zonas, suelo: Math.min(...suelo.alturas), ms: performance.now() - antes };
 }
 
 let generador: Generador | null = null;
