@@ -236,3 +236,15 @@ test('la mochila junta los iguales, abre otro hueco al llenarse y avisa si no ca
   m.elegir(-1); assert.equal(m.elegido, m.ficha.huecos - 1);
   m.elegir(m.elegido + 1); assert.equal(m.elegido, 0);
 });
+
+test('la mochila se guarda y se recupera; lo que no vale queda vacío', () => {
+  const m = new Mochila(), existe = (id: string) => id !== 'viejo';
+  for (const id of ['tierra', 'tierra', 'viejo', 'arena']) m.guardar(id);
+  m.elegir(2);
+  const n = new Mochila(); n.deTexto(m.aTexto(), existe);
+  assert.deepEqual(n.huecos.slice(0, 4), [{ id: 'tierra', cantidad: 2 }, null, { id: 'arena', cantidad: 1 }, null]);
+  assert.equal(n.elegido, 2);
+  for (const malo of ['', 'null', '{}', '{"huecos":3}']) { n.deTexto(malo, existe); assert.equal(n.huecos[0]?.cantidad, 2); }
+  n.deTexto('{"huecos":[{"id":"tierra","cantidad":-4},{"id":"tierra","cantidad":9999},5]}', existe);
+  assert.deepEqual(n.huecos.slice(0, 3), [null, { id: 'tierra', cantidad: n.ficha.porHueco }, null]);
+});
