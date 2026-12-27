@@ -6,7 +6,7 @@ const ESTILO = `
 .ju{position:absolute;inset:0;overflow:hidden;color:#fff;font:600 14px/1.3 system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;pointer-events:none}
 .ju *{box-sizing:border-box;touch-action:none;-webkit-tap-highlight-color:transparent}
 .ju [hidden]{display:none!important}
-.ju-mira{position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);mix-blend-mode:difference;background:linear-gradient(#fff,#fff) center/2px 100% no-repeat,linear-gradient(#fff,#fff) center/100% 2px no-repeat}
+.ju-mira{position:absolute;left:50%;top:50%;width:20px;height:20px;transform:translate(-50%,-50%);background:linear-gradient(#fff,#fff) center/2px 18px no-repeat,linear-gradient(#fff,#fff) center/18px 2px no-repeat,linear-gradient(#0009,#0009) center/4px 100% no-repeat,linear-gradient(#0009,#0009) center/100% 4px no-repeat}
 .ju-boton{pointer-events:auto;color:#fff;font:inherit;background:rgba(20,24,28,.5);border:1.5px solid rgba(255,255,255,.55);border-radius:12px;padding:0 14px;min-height:44px;cursor:pointer}
 .ju-pulsado{background:rgba(255,255,255,.75)!important;color:#1b2126}
 .ju-arriba{position:absolute;top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));display:flex;gap:8px}
