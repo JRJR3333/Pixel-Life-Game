@@ -313,7 +313,7 @@ const MEDIOS = [0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
 
 /** Tamaño respecto al adulto medio. */
 export function talla(figura: string, edad: number, genes: readonly number[] = MEDIOS): number {
-  if (!GENES[figura]) return 1;
+  if (!Object.hasOwn(GENES, figura)) return 1;
   const g = genes[figura === 'persona' ? 3 : 2] ?? 0.5;
   return (0.38 + 0.62 * edad) * (figura === 'persona' ? 0.92 + 0.16 * g : 0.85 + 0.3 * g);
 }
@@ -333,6 +333,7 @@ export function montar(figura: string, edad = 1, genes: readonly number[] = MEDI
 
 /** Metros que ocupa, para choques y para apuntar. */
 export function medidas(figura: string, edad = 1, genes?: readonly number[]): { ancho: number; alto: number; largo: number } {
+  if (!Object.hasOwn(GENES, figura) && !Object.hasOwn(UTILES, figura)) return { ancho: 0.17, alto: 0.17, largo: 0.17 }; // un bloque suelto
   const { ancho, alto, largo } = montar(figura, edad, genes), t = talla(figura, edad, genes);
   return { ancho: ancho * t, alto: alto * t, largo: largo * t };
 }

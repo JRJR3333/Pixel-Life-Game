@@ -1,6 +1,6 @@
 // Iconos de la mochila: salen de la misma ficha que el bloque o el útil, así que uno nuevo ya tiene el suyo.
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
-import { aspectoDe, coloresDe } from './aspectos.ts';
+import { aspectoOGris, coloresDe } from './aspectos.ts';
 import { montar, UTILES } from './figuras.ts';
 
 type P2 = [number, number];
@@ -8,7 +8,7 @@ const LUZ = [0.82, 0.62, 1.12]; // cara derecha, izquierda y arriba
 const aCss = (color: number, luz: number) => `rgb(${[16, 8, 0].map((n) => Math.min(255, Math.round(((color >> n) & 255) * luz))).join()})`;
 
 function cubo(c: CanvasRenderingContext2D, id: string, lado: number): void {
-  const a = aspectoDe(id), n = 8, u = lado * 0.43, cx = lado / 2, cy = lado / 2;
+  const a = aspectoOGris(id), n = 8, u = lado * 0.43, cx = lado / 2, cy = lado / 2;
   c.globalAlpha = Math.max(a.opacidad, 0.55);
   // Ejes de cada cara en la pantalla: origen, hacia la derecha y hacia arriba.
   const x = u * 0.88, y = u * 0.5, caras: [number, P2, P2, P2, number][] = [
@@ -60,7 +60,7 @@ function util(c: CanvasRenderingContext2D, id: string, lado: number): void {
   }
 }
 
-/** Dibuja un bloque, por su aspecto, o un útil. Falla si no existe. */
+/** Dibuja un bloque, por su aspecto, o un útil. Lo desconocido sale gris. */
 export function icono(id: string, lado = 64): HTMLCanvasElement {
   const lienzo = document.createElement('canvas');
   lienzo.width = lienzo.height = lado;
