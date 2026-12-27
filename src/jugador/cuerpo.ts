@@ -12,7 +12,7 @@ export interface Intencion {
 
 export const PASO = 1 / 60; // la física va siempre a este ritmo, dé las imágenes que dé el aparato
 const ROCE = 1e-4; // tocar una pared no cuenta como estar dentro
-const MARGEN_SALTO = 0.1; // m de sobra para llegar arriba con holgura
+const MARGEN_SALTO = 0.02; // m de sobra: lo justo para apoyar el pie sin que se vea subir más
 const GRACIA = 0.08; // s para saltar justo después de dejar un borde
 
 type Eje = 'x' | 'y' | 'z';

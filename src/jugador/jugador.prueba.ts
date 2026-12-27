@@ -59,6 +59,24 @@ test('saltando sube 4 cubos y no 5, ni combinando salto y escalón', () => {
   assert.ok(c5.pos.z > -2);
 });
 
+test('el salto sube 4 cubos justos, parado, andando y corriendo', () => {
+  for (const q of [nada, adelante, { ...adelante, correr: true }]) {
+    const c = nuevo(suelo); andar(c, q, 1);
+    let alto = 0;
+    c.avanzar({ ...q, saltar: true }, 0, false);
+    while (!c.enSuelo) { alto = Math.max(alto, c.pos.y); c.avanzar(q, 0, false); }
+    assert.ok(alto >= 4 * CUBO && alto < 4.1 * CUBO, `${alto / CUBO} cubos`);
+  }
+});
+
+test('sube el bloque de 4 desde cualquier distancia, a mano o con salto automático', () => {
+  for (let k = 0; k < 100; k++) for (const auto of [false, true]) for (const correr of [false, true]) {
+    const c = new Cuerpo(bloque(4), { x: 0.1, y: 0, z: 1 + k * 0.013 });
+    andar(c, { ...adelante, correr, saltar: !auto }, 4, 0, auto);
+    assert.ok(c.pos.z < -3, `salida ${k}, auto ${auto}, correr ${correr}`);
+  }
+});
+
 test('el salto automático sube de 2 a 4 cubos y no salta contra un muro', () => {
   for (const n of [2, 3, 4]) { const c = nuevo(bloque(n)); andar(c, adelante, 3, 0, true); assert.ok(c.pos.z < -3, `${n} cubos`); }
   const c = nuevo(bloque(5));
