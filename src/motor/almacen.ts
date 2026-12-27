@@ -23,12 +23,33 @@ export class Almacen {
       this.columnas.set(clave, c = { hasta: Math.max(...zonas.map((z) => z.zy)), suelo, zonas: new Map() });
       this.ultima = -1;
     }
-    for (const z of zonas) c.zonas.set(z.zy, z.datos);
+    for (const z of zonas) {
+      c.zonas.set(z.zy, z.datos);
+      c.hasta = Math.max(c.hasta, z.zy);
+    }
   }
   soltar(clave: number): void { this.columnas.delete(clave); this.ultima = -1; }
 
   /** Altura del suelo más bajo de la columna de zonas donde cae ese cubo; 0 si no está cargada. */
   sueloMinimo(x: number, z: number): number { return this.columnas.get(Almacen.clave(x >> 5, z >> 5))?.suelo ?? 0; }
+
+  /** Número de bloque, o -1 si la zona no ha llegado. */
+  bloqueEn(x: number, y: number, z: number): number {
+    if (y < 0 || y >= MUNDO.alto) return 0;
+    const c = this.columnas.get(Almacen.clave(x >> 5, z >> 5));
+    if (!c) return -1;
+    if (y >> 5 > c.hasta) return 0;
+    const d = c.zonas.get(y >> 5);
+    return d === undefined ? -1 : typeof d === 'number' ? d : d[(x & 31) + 32 * ((z & 31) + 32 * (y & 31))];
+  }
+  /** Cambia un cubo de una zona que ya está, o del aire de encima. */
+  poner(x: number, y: number, z: number, bloque: number): void {
+    const c = this.columnas.get(Almacen.clave(x >> 5, z >> 5))!, zy = y >> 5;
+    while (c.hasta < zy) c.zonas.set(++c.hasta, 0);
+    let d = c.zonas.get(zy)!;
+    if (typeof d === 'number') c.zonas.set(zy, d = new Uint8Array(ZONA ** 3).fill(d));
+    d[(x & 31) + 32 * ((z & 31) + 32 * (y & 31))] = bloque;
+  }
 
   /** ¿Falta esta zona de una columna que sí está? */
   falta(clave: number, zy: number): boolean {

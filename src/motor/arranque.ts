@@ -1,13 +1,16 @@
 // Arranque y bucle. Une las áreas: es el único sitio que las conoce a todas.
 import { PCFShadowMap, WebGLRenderer } from 'three';
-import { CUBO } from '../comun/puerta.ts';
+import { CUBO, Estado, type Punto } from '../comun/puerta.ts';
 import { crearJugador, type Jugador } from '../jugador/puerta.ts';
 import { crearAlcance } from './alcance.ts';
 import { elegirAjustes, LADO_MUNDO } from './ajustes.ts';
+import { BLOQUES, VERSION_GENERADOR } from '../mundo/puerta.ts';
 import { crearCalidad } from './calidad.ts';
+import { Cambios } from './cambios.ts';
 import { crearEscena } from './escena.ts';
+import { abrirGuardado } from './guardado.ts';
 import { crearMedidas } from './medidas.ts';
-import { crearTerreno } from './terreno.ts';
+import { crearTerreno, type Terreno } from './terreno.ts';
 
 /** Provisional: cada partida tendrá la suya cuando se pueda guardar. */
 const SEMILLA = 'pixel-life';
@@ -22,7 +25,20 @@ function avisar(error: unknown) {
   aviso.hidden = false;
 }
 
-function arrancar() {
+/** Donde se empieza, o encima de lo que se haya construido ahí. */
+function despejar({ nacimiento, estadoEn }: Terreno): Punto {
+  const cx = Math.floor(nacimiento.x / CUBO), cz = Math.floor(nacimiento.z / CUBO);
+  let y = Math.round(nacimiento.y / CUBO);
+  // El jugador ocupa menos de 3 × 3 cubos y 7 de alto.
+  for (let libres = 0, alto = y; libres < 7; alto++) {
+    let ocupado = false;
+    for (let k = -1; k <= 1; k++) for (let i = -1; i <= 1; i++) if (estadoEn(cx + i, alto, cz + k) === Estado.solido) ocupado = true;
+    if (ocupado) { libres = 0; y = alto + 1; } else libres++;
+  }
+  return { ...nacimiento, y: y * CUBO };
+}
+
+function arrancar(cambios: Cambios) {
   const lienzo = por<HTMLCanvasElement>('lienzo');
   const ajustes = elegirAjustes(matchMedia('(pointer: coarse)').matches);
   const dibujante = new WebGLRenderer({ canvas: lienzo, antialias: true, powerPreference: 'high-performance' });
@@ -30,7 +46,7 @@ function arrancar() {
   dibujante.shadowMap.type = PCFShadowMap;
 
   const { escena, seguir } = crearEscena(ajustes);
-  const terreno = crearTerreno(SEMILLA, ajustes);
+  const terreno = crearTerreno(SEMILLA, ajustes, cambios);
   escena.add(terreno.objeto);
   dibujante.initTexture(terreno.textura);
   let jugador: Jugador | null = null;
@@ -38,7 +54,7 @@ function arrancar() {
   /** Cuando ya está cargado todo lo que se ve. */
   const empezar = (): Jugador => {
     const j = crearJugador({
-      estadoEn: terreno.estadoEn, relieve: terreno.relieve, lienzo, interfaz: por('interfaz'), nacimiento: terreno.nacimiento, lado: LADO_MUNDO * CUBO,
+      estadoEn: terreno.estadoEn, relieve: terreno.relieve, cubos: terreno.cubos, lienzo, interfaz: por('interfaz'), nacimiento: despejar(terreno), lado: LADO_MUNDO * CUBO,
     });
     escena.add(j.figura);
     // Todo preparado antes de jugar, para que no haya un tirón la primera vez que se ve cada cosa.
@@ -109,4 +125,11 @@ function arrancar() {
   });
 }
 
-try { arrancar(); } catch (error) { avisar(error); }
+// Si el navegador no deja guardar (por ejemplo, en modo privado), se juega igual.
+const cambios = new Cambios();
+const hasta = AbortSignal.timeout(5000);
+const limite = new Promise<never>((_, no) => { hasta.addEventListener('abort', () => no(hasta.reason)); });
+Promise.race([abrirGuardado(`${SEMILLA}/${VERSION_GENERADOR}`, cambios, BLOQUES, hasta), limite])
+  .catch((error: unknown) => { console.error('Sin guardado:', error); })
+  .then(() => arrancar(cambios))
+  .catch(avisar);

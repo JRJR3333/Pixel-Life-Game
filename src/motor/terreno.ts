@@ -4,9 +4,10 @@ import {
   BufferAttribute, BufferGeometry, Group, Mesh, Sphere, Vector3, type DataArrayTexture, type MeshLambertMaterial,
 } from 'three';
 import { CAPAS, pintarCapas } from '../arte/puerta.ts';
-import { CUBO, MUNDO, type Datos, type EstadoEn, type Punto } from '../comun/puerta.ts';
+import { CUBO, MUNDO, type Cubos, type Datos, type EstadoEn, type Punto } from '../comun/puerta.ts';
 import { BLOQUES, crearGenerador } from '../mundo/puerta.ts';
 import { Almacen } from './almacen.ts';
+import { alturaVale, type Cambios } from './cambios.ts';
 import type { Ajustes } from './ajustes.ts';
 import { CARAS_TAPA, ZONA, type Caras, type Relieve } from './mallar.ts';
 import { crearMaterial, crearTextura } from './material.ts';
@@ -19,12 +20,19 @@ declare const CODIGO_OBRERO: string;
 interface Trozo {
   clave: number; tx: number; tz: number;
   mallas: Group | null;
-  /** Lleva al final las caras que tapan lo hondo mientras no se carga. */
-  tapada: Mesh | null;
+  /** Lo dibujado: la parte TODO, de `desde` hacia arriba, y cada zona honda suelta, por su altura. */
+  partes: Map<number, Parte>;
+  desde: number;
   pedido: boolean;
   visto: number;
 }
+interface Parte { mallas: Mesh[]; version: number }
+const TODO = -1;
+/** Lo que hay que rehacer por un cambio. Se enseña todo a la vez, para que no se vea una rendija entre trozos. */
+interface Lote { faltan: number; hechas: { e: Entrega; p: Pedido }[]; desde: number }
+interface Pedido { t: Trozo; zy?: number; version: number; lote?: Lote }
 export interface Terreno {
+  cubos: Cubos;
   objeto: Group;
   textura: DataArrayTexture;
   estadoEn: EstadoEn;
@@ -52,7 +60,7 @@ const RADIO_HONDO = 3; // columnas alrededor del jugador que se cargan también 
 const ANTES = 16; // metros más allá de lo que se ve en los que ya se va cargando
 const DESPUES = 32; // metros más allá de lo que se ve en los que aún se conserva, por si se vuelve atrás
 
-export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
+export function crearTerreno(semilla: string, ajustes: Ajustes, cambios: Cambios): Terreno {
   const objeto = new Group();
   const textura = crearTextura(pintarCapas(), CAPAS);
   const material = crearMaterial(textura, false), materialAgua = crearMaterial(textura, true);
@@ -69,12 +77,12 @@ export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
   let vuelta = 0, pendientes: Trozo[] = [], hondas: { t: Trozo; zy: number }[] = [];
   let x = 0, y = 0, z = 0, ultimaX = NaN, ultimaY = NaN, ultimaZ = NaN, cambio = true;
   let vista = ajustes.vista, vistaDecidida = vista;
-  let msTrozo = 0, preparado = 0, despejado = 0, anterior = 0;
+  let msTrozo = 0, msCambio = 0, version = 0, preparado = 0, despejado = 0, anterior = 0;
 
   // --- Obreros ---
   const direccion = URL.createObjectURL(new Blob([CODIGO_OBRERO], { type: 'text/javascript' }));
   const entregas: Entrega[] = [];
-  const encargados = new Map<number, { t: Trozo; zy?: number }>();
+  const encargados = new Map<number, Pedido>();
   const pidiendoZona = new Set<string>();
   const mapas: { pide: EncargoMapa['mapa']; listo: (r: Relieve) => void }[] = [];
   const esperanMapa = new Map<number, (r: Relieve) => void>();
@@ -87,7 +95,8 @@ export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
       if ('mapa' in ev.data) {
         esperanMapa.get(ev.data.id)!(ev.data.mapa);
         esperanMapa.delete(ev.data.id);
-      } else entregas.push(ev.data);
+      } else if (encargados.get(ev.data.id)?.lote) entregas.unshift(ev.data);
+      else entregas.push(ev.data);
       repartir();
     };
     hilo.onerror = (ev) => { fallo = new Error(`Al generar el terreno: ${ev.message}`); };
@@ -107,12 +116,15 @@ export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
         o.hilo.postMessage({ id: siguiente++, mapa: m.pide } satisfies AlObrero);
         continue;
       }
-      const id = siguiente++;
       if (honda) pidiendoZona.add(claveZona(t, honda.zy)); else t.pedido = true;
-      encargados.set(id, { t, zy: honda?.zy });
-      o.ocupado++;
-      o.hilo.postMessage({ id, tx: t.tx, tz: t.tz, zy: honda?.zy } satisfies AlObrero);
+      encargar(t, honda?.zy);
     }
+  }
+  function encargar(t: Trozo, zy?: number, lote?: Lote): void {
+    const o = obreros.reduce((a, b) => (b.ocupado < a.ocupado ? b : a)), id = siguiente++;
+    encargados.set(id, { t, zy, lote, version: ++version });
+    o.ocupado++;
+    o.hilo.postMessage({ id, tx: t.tx, tz: t.tz, zy, cambios: cambios.alrededor(t.tx, t.tz) } satisfies AlObrero);
   }
   const claveZona = (t: Trozo, zy: number) => `${t.tx},${zy},${t.tz}`;
 
@@ -141,12 +153,28 @@ export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
     grupo.add(m);
     return m;
   }
+  function borrar(mallas: Mesh[]): void {
+    for (const m of mallas) {
+      m.removeFromParent();
+      m.geometry.index = null; // es de todas: no se borra con una
+      m.geometry.dispose();
+    }
+  }
   function recibir(e: Entrega): void {
-    const { t, zy } = encargados.get(e.id)!;
+    const p = encargados.get(e.id)!, { lote } = p;
     encargados.delete(e.id);
     msTrozo += (e.ms - msTrozo) * 0.1;
+    if (!lote) return colocar(e, p);
+    lote.hechas.push({ e, p });
+    if (--lote.faltan) return;
+    for (const h of lote.hechas) colocar(h.e, h.p);
+    msCambio = performance.now() - lote.desde;
+  }
+  function colocar(e: Entrega, { t, zy, version }: Pedido): void {
     if (zy !== undefined) pidiendoZona.delete(claveZona(t, zy));
     if (trozos.get(t.clave) !== t) return; // ya no hace falta
+    const cual = zy ?? TODO, antes = t.partes.get(cual);
+    if (antes && antes.version > version) return; // ya hay algo más nuevo
     if (!t.mallas) {
       t.mallas = new Group();
       t.mallas.matrixAutoUpdate = false;
@@ -154,12 +182,20 @@ export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
       objeto.add(t.mallas);
     }
     almacen.guardar(t.clave, e.zonas, e.suelo);
-    const opaca = e.opaca && montar(t.mallas, e.opaca, material, zy === undefined);
-    if (e.agua) montar(t.mallas, e.agua, materialAgua);
-    if (zy === undefined) t.tapada = opaca;
-    else if (t.tapada) { // lo hondo ya se ve de verdad
-      t.tapada.geometry.drawRange.count -= CARAS_TAPA * 6;
-      t.tapada = null;
+    // Por si se cambió algo más mientras se hacía.
+    for (const z of e.zonas) for (const [i, bloque] of cambios.deZona(t.clave, z.zy) ?? []) {
+      almacen.poner(t.tx * ZONA + (i & 31), z.zy * ZONA + (i >> 10), t.tz * ZONA + ((i >> 5) & 31), bloque);
+    }
+    if (antes) borrar(antes.mallas);
+    const mallas: Mesh[] = [];
+    if (e.opaca) mallas.push(montar(t.mallas, e.opaca, material, cual === TODO));
+    if (e.agua) mallas.push(montar(t.mallas, e.agua, materialAgua));
+    t.partes.set(cual, { mallas, version });
+    if (cual === TODO) t.desde = e.zonas[0].zy;
+    // Con algo hondo ya cargado, sobra la tapa.
+    if (cual === TODO ? t.partes.size > 1 : t.partes.size === 2 && !antes) {
+      const g = t.partes.get(TODO)?.mallas[0]?.geometry;
+      if (g) g.drawRange.count -= CARAS_TAPA * 6;
     }
     cambio = true;
   }
@@ -167,18 +203,35 @@ export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
     trozos.delete(t.clave);
     if (!t.mallas) return;
     objeto.remove(t.mallas);
-    for (const m of t.mallas.children as Mesh[]) {
-      m.geometry.index = null; // es de todas: no se borra con una
-      m.geometry.dispose();
-    }
+    for (const p of t.partes.values()) borrar(p.mallas);
     almacen.soltar(t.clave);
+  }
+
+  // --- Cambiar cubos ---
+  function poner(x: number, y: number, z: number, bloque: number): boolean {
+    const habia = almacen.bloqueEn(x, y, z);
+    if (!alturaVale(y) || habia < 0 || habia === bloque) return false;
+    if (!BLOQUES[bloque]) throw new Error(`No existe el bloque número ${bloque}`);
+    cambios.poner(x, y, z, bloque);
+    almacen.poner(x, y, z, bloque);
+    // El trozo del cubo y los que lo tocan: en ellos pueden asomar caras nuevas.
+    const rehacer = new Map<string, { t: Trozo; zy?: number }>();
+    for (const [dx, dy, dz] of [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+      const t = trozos.get(Almacen.clave((x + dx) >> 5, (z + dz) >> 5)), alto = (y + dy) >> 5;
+      if (!t?.pedido) continue;
+      if (!t.mallas || alto >= t.desde) rehacer.set(`${t.clave}`, { t });
+      else if (t.partes.has(alto) || pidiendoZona.has(claveZona(t, alto))) rehacer.set(claveZona(t, alto), { t, zy: alto });
+    }
+    const lote: Lote = { faltan: rehacer.size, hechas: [], desde: performance.now() };
+    for (const { t, zy } of rehacer.values()) encargar(t, zy, lote);
+    return true;
   }
 
   // --- Qué se ve ---
   const buscar = (tx: number, tz: number): Trozo => {
     const clave = Almacen.clave(tx, tz), m = MUNDO.lado / ZONA - 1;
     let t = trozos.get(clave);
-    if (!t) trozos.set(clave, t = { clave, tx: tx & m, tz: tz & m, mallas: null, tapada: null, pedido: false, visto: 0 });
+    if (!t) trozos.set(clave, t = { clave, tx: tx & m, tz: tz & m, mallas: null, partes: new Map(), desde: 0, pedido: false, visto: 0 });
     return t;
   };
   function enseñar(t: Trozo, tx: number, tz: number): void {
@@ -230,6 +283,7 @@ export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
   }
 
   return {
+    cubos: { bloqueEn: (x, y, z) => almacen.bloqueEn(x, y, z), poner },
     objeto, textura, estadoEn: almacen.estadoEn, nacimiento,
     get preparado() { return preparado; },
     get despejado() { return despejado; },
@@ -260,6 +314,7 @@ export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
       'Metros despejados': Math.floor(despejado),
       'Por cargar': pendientes.length + encargados.size,
       'Generar un trozo': `${msTrozo.toFixed(0)} ms`,
+      'Cambiar un cubo': `${msCambio.toFixed(0)} ms`,
     }),
   };
 }

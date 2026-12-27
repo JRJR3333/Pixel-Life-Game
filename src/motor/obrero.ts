@@ -4,8 +4,8 @@ import { MUNDO, type Generador } from '../comun/puerta.ts';
 import { BLOQUES, crearGenerador } from '../mundo/puerta.ts';
 import { CON_MARGEN, crearTablas, juntar, mallarZona, nuevoRelieve, tapa, ZONA, type Caras, type Relieve } from './mallar.ts';
 
-/** Una columna de zonas, desde un poco bajo tierra hasta la copa más alta; si trae zy, solo esa zona. */
-export interface Encargo { id: number; tx: number; tz: number; zy?: number }
+/** Una columna de zonas, desde un poco bajo tierra hasta la copa más alta; si trae zy, solo esa zona. cambios: los de Cambios.alrededor. */
+export interface Encargo { id: number; tx: number; tz: number; zy?: number; cambios?: Int32Array }
 /** datos: los cubos de la zona, o un solo número si son todos iguales. */
 export interface ZonaHecha { zy: number; datos: Uint8Array | number }
 /** El relieve con árboles visto desde arriba, para dibujar mapas. Mismos números que Generador.relieve. */
@@ -35,9 +35,12 @@ function sacarDatos(): Uint8Array | number {
   return igual ? d[0] : d;
 }
 
+const SIN_CAMBIOS = new Int32Array(0);
+
 function hacer(gen: Generador, e: Encargo): Entrega {
   const antes = performance.now(), A = CON_MARGEN, x0 = e.tx * ZONA - 1, z0 = e.tz * ZONA - 1;
   const mirar = (r: typeof suelo, conArboles: boolean) => gen.relieve(x0, z0, 1, A, conArboles, r.alturas, r.bloques, r.agua);
+  const cambios = e.cambios ?? SIN_CAMBIOS;
   mirar(suelo, false);
   let desde = e.zy ?? 0, hasta = e.zy ?? 0, min: number = MUNDO.alto;
   for (const h of suelo.alturas) min = Math.min(min, h);
@@ -45,6 +48,7 @@ function hacer(gen: Generador, e: Encargo): Entrega {
     mirar(copas, true);
     let max = 0;
     for (let c = 0; c < A * A; c++) max = Math.max(max, copas.alturas[c], suelo.alturas[c], suelo.agua[c]);
+    for (let i = 0; i < cambios.length; i += 4) if (cambios[i + 3]) max = Math.max(max, cambios[i + 1] + 1);
     desde = Math.max(0, Math.floor((min - 8) / ZONA));
     hasta = Math.min(MUNDO.alto / ZONA - 1, Math.floor((max - 1) / ZONA));
   }
@@ -52,6 +56,10 @@ function hacer(gen: Generador, e: Encargo): Entrega {
   for (let zy = desde; zy <= hasta; zy++) {
     const y0 = zy * ZONA;
     gen.rellenar(x0, y0 - 1, z0, A, cubos);
+    for (let i = 0; i < cambios.length; i += 4) {
+      const y = cambios[i + 1] - y0 + 1;
+      if (y >= 0 && y < A) cubos[cambios[i] + A * (cambios[i + 2] + A * y)] = cambios[i + 3];
+    }
     zonas.push({ zy, datos: sacarDatos() });
     const { opaca, agua } = mallarZona(cubos, suelo.alturas, y0, tablas);
     opacas.push({ caras: opaca, y0 }); aguas.push({ caras: agua, y0 });
