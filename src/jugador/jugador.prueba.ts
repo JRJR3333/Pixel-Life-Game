@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CUBO, Estado, type EstadoEn } from '../comun/puerta.ts';
+import { Camara } from './camara.ts';
 import { Cuerpo, PASO, type Intencion } from './cuerpo.ts';
+import { CELDAS, Descubierto, pintarPieza } from './mapa.ts';
 import { DobleToque } from './mandos.ts';
-import { FICHA_CAMARA, FICHA_CONTROLES, FICHA_JUGADOR, leerFicha, TECLAS } from './fichas.ts';
+import { FICHA_CAMARA, FICHA_CONTROLES, FICHA_JUGADOR, FICHA_MAPA, leerFicha, TECLAS } from './fichas.ts';
 
 const nada: Intencion = { adelante: 0, lado: 0, correr: false, saltar: false, agachar: false };
 const adelante = { ...nada, adelante: 1 };
@@ -16,7 +18,7 @@ const andar = (c: Cuerpo, q: Intencion, s: number, giro = 0) => {
 const nuevo = (m: EstadoEn, y = 0) => { const c = new Cuerpo(m, { x: 0.1, y, z: 0.1 }); andar(c, nada, 0.1); return c; };
 
 test('las fichas están dentro de sus límites y ninguna tecla se repite', () => {
-  leerFicha('jugador', FICHA_JUGADOR); leerFicha('camara', FICHA_CAMARA); leerFicha('controles', FICHA_CONTROLES);
+  leerFicha('jugador', FICHA_JUGADOR); leerFicha('camara', FICHA_CAMARA); leerFicha('controles', FICHA_CONTROLES); leerFicha('mapa', FICHA_MAPA);
   assert.throws(() => leerFicha('x', { salto: { valor: 99, min: 1, max: 8, unidad: 'cubos' } }), /x, salto: 99/);
   const todas = Object.values(TECLAS).flat();
   assert.equal(new Set(todas).size, todas.length);
@@ -124,4 +126,29 @@ test('en un terreno al azar nunca acaba dentro de un cubo', () => {
     const giro = azar() * 6.3;
     for (let i = 0; i < 20; i++) { c.avanzar(q, giro); assert.ok(c.cabe(c.pos.x, c.pos.y, c.pos.z), `dentro en ${n}`); }
   }
+});
+
+test('mapa: lo descubierto da la vuelta por los bordes y se guarda entero', () => {
+  const d = new Descubierto();
+  assert.ok(d.marcar(0, 0, 100) && !d.marcar(0, 0, 100));
+  for (const i of [0, CELDAS - 1]) for (const k of [0, CELDAS - 1]) assert.ok(d.tiene(i, k));
+  assert.ok(!d.tiene(CELDAS / 2, 0));
+  const otro = new Descubierto(); otro.deTexto(d.aTexto());
+  assert.equal(otro.aTexto(), d.aTexto());
+  for (const malo of ['', '%%', 'AAAA']) { otro.deTexto(malo); assert.equal(otro.aTexto(), d.aTexto()); }
+});
+
+test('mapa: cada columna lleva su color, las cuestas se notan y el agua tapa el fondo', () => {
+  const colores = { bloques: [0, 0x808080], agua: 0x0000c8 };
+  const r = { alturas: new Int16Array([5, 5, 5, 9]), bloques: new Uint16Array(4).fill(1), agua: new Int16Array([0, 0, 8, 0]) };
+  const p = pintarPieza(r, colores, 4), punto = (i: number) => [...p.subarray(i * 4, i * 4 + 4)];
+  assert.deepEqual(punto(0), [128, 128, 128, 255]);
+  assert.ok(punto(3)[0] < 128 && punto(2)[0] === 0 && punto(2)[2] > 100);
+});
+
+test('al bajar en una cueva baja los ojos no se meten en el techo', () => {
+  const cueva: EstadoEn = (_x, y) => (y < 0 || y >= 7 ? Estado.solido : Estado.aire);
+  const ojos = 7 * CUBO - FICHA_CAMARA.ojos.valor;
+  assert.equal(new Camara(cueva).huecoArriba(0.1, ojos, 0.1, 0.25), 0);
+  assert.equal(new Camara(suelo).huecoArriba(0.1, ojos, 0.1, 0.25), 0.25);
 });

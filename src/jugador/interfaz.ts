@@ -9,7 +9,17 @@ const ESTILO = `
 .ju-mira{position:absolute;left:50%;top:50%;width:20px;height:20px;transform:translate(-50%,-50%);background:linear-gradient(#fff,#fff) center/2px 18px no-repeat,linear-gradient(#fff,#fff) center/18px 2px no-repeat,linear-gradient(#0009,#0009) center/4px 100% no-repeat,linear-gradient(#0009,#0009) center/100% 4px no-repeat}
 .ju-boton{pointer-events:auto;color:#fff;font:inherit;background:rgba(20,24,28,.5);border:1.5px solid rgba(255,255,255,.55);border-radius:12px;padding:0 14px;min-height:44px;cursor:pointer}
 .ju-pulsado{background:rgba(255,255,255,.75)!important;color:#1b2126}
-.ju-arriba{position:absolute;top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));display:flex;gap:8px}
+.ju-arriba{position:absolute;top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));display:flex;align-items:flex-start;gap:8px}
+.ju-mapa{position:relative;padding:0;overflow:hidden}
+.ju-mapa canvas,.ju-mundo canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+.ju-flecha{position:absolute;left:50%;top:50%;width:12px;height:16px;margin:-8px -6px;background:#1b2126;clip-path:polygon(50% 0,100% 100%,50% 78%,0 100%)}
+.ju-flecha::after{content:'';position:absolute;inset:3px 2.5px 3px;background:#fff;clip-path:inherit}
+.ju-caja.ju-caja-mapa{width:auto;max-width:96%;padding:12px;display:flex;flex-wrap:wrap;justify-content:center;gap:16px}
+.ju-mundo{position:relative;width:min(86vh,86vw,560px);aspect-ratio:1;background:#0d1114}
+.ju-borde{position:absolute;color:#fff;font-size:12px;line-height:1;text-shadow:0 0 3px #000,0 0 3px #000}
+.ju-borde-n{top:3px;left:calc(50% - 6px)}.ju-borde-s{bottom:3px;left:calc(50% - 6px)}.ju-borde-o{left:3px;top:calc(50% - 6px)}.ju-borde-e{right:3px;top:calc(50% - 6px)}
+.ju-mapa-textos{width:200px;display:flex;flex-direction:column;gap:12px}
+.ju-caja input[type=checkbox]{width:24px;height:24px;accent-color:#7fc08f}
 .ju-tactil{position:absolute;inset:0}
 .ju-zona-mirar,.ju-zona-andar{position:absolute;pointer-events:auto}
 .ju-zona-mirar{inset:0}
@@ -29,13 +39,14 @@ const ESTILO = `
 .ju-boton:focus-visible,.ju-caja input:focus-visible{outline:3px solid #9fd8ae;outline-offset:2px}
 `;
 
-const AYUDA_ORDENADOR = 'W A S D: andar. Doble toque en W: correr.\nRatón: mirar. Espacio: saltar. Mayúsculas: agacharse.\nV: cambiar de cámara. Esc: pausa.';
+const AYUDA_ORDENADOR = 'W A S D: andar. Doble toque en W: correr.\nRatón: mirar. Espacio: saltar. Mayúsculas: agacharse.\nV: cambiar de cámara. M: mapa. Esc: pausa.';
 const AYUDA_TACTIL = 'Pulgar izquierdo: andar. Doble toque y adelante: correr.\nArrastra en el resto de la pantalla para mirar.';
 
 export class Interfaz {
   readonly raiz: HTMLElement;
   private readonly estilo: HTMLStyleElement;
-  private readonly arriba: HTMLElement;
+  readonly arriba: HTMLElement;
+  private readonly botones: HTMLButtonElement[];
   private readonly mira: HTMLElement;
   private readonly menu: HTMLElement;
   private readonly titulo: HTMLElement;
@@ -50,8 +61,9 @@ export class Interfaz {
     this.raiz = nodo(padre, 'div', 'ju');
     this.mira = nodo(this.raiz, 'div', 'ju-mira');
     this.arriba = nodo(this.raiz, 'div', 'ju-arriba');
-    boton(this.arriba, '', 'Vista').addEventListener('click', hace.vista);
-    boton(this.arriba, '', 'Pausa').addEventListener('click', hace.pausa);
+    this.botones = [boton(this.arriba, '', 'Vista'), boton(this.arriba, '', 'Pausa')];
+    this.botones[0].addEventListener('click', hace.vista);
+    this.botones[1].addEventListener('click', hace.pausa);
 
     this.menu = nodo(this.raiz, 'div', 'ju-panel');
     const caja = nodo(this.menu, 'div', 'ju-caja');
@@ -70,11 +82,12 @@ export class Interfaz {
     boton(aviso, '', 'Jugar en vertical').addEventListener('click', hace.enVertical);
   }
 
-  mostrar(jugando: boolean, tactil: boolean, vertical: boolean): void {
-    this.menu.hidden = jugando || vertical;
+  mostrar(jugando: boolean, tactil: boolean, vertical: boolean, enMapa: boolean): void {
+    this.menu.hidden = jugando || vertical || enMapa;
     this.girar.hidden = !vertical;
     this.mira.hidden = !jugando;
-    this.arriba.hidden = !jugando || !tactil;
+    this.arriba.hidden = !jugando;
+    for (const b of this.botones) b.hidden = !tactil;
     this.ayuda.textContent = tactil ? AYUDA_TACTIL : AYUDA_ORDENADOR;
     if (jugando) {
       this.titulo.textContent = 'Pausa';
