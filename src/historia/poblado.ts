@@ -81,9 +81,21 @@ export class Poblado {
     const nuevos = this.abiertos.filter((id) => suerte(`${this.sal}/${id}/${this.dia + 1}`) * 100 < this.probabilidad(id));
     for (const id of this.abiertos) if (this.ayudado(id)) this.cuentas.delete(id); // la ayuda vale para una tirada
     this.dia++;
-    for (const id of nuevos) { this.sabe.set(id, this.dia); this.cuentas.delete(id); }
-    if (nuevos.length) this.recalcular();
+    if (nuevos.length) this.aprender(nuevos);
     return nuevos;
+  }
+
+  aprender(ids: readonly string[]): void {
+    for (const id of ids) { this.sabe.set(id, this.dia); this.cuentas.delete(id); }
+    this.recalcular();
+  }
+
+  /** Como en una partida nueva. */
+  olvidar(): void {
+    this.dia = 0;
+    this.sabe.clear();
+    this.cuentas.clear();
+    this.recalcular();
   }
 
   /** Los abiertos a los que esta acción aún puede ayudar hoy. */
