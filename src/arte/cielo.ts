@@ -19,7 +19,7 @@ type Momento = Pick<Luz, 'cielo' | 'suelo' | 'ambiente' | 'luz' | 'fuerza' | 'fo
 
 /** De noche se ve por dónde se anda, también en la pantalla de un móvil. */
 const MOMENTOS: Record<'noche' | 'amanecer' | 'dia' | 'atardecer', Momento> = {
-  noche: { cielo: 0x8296dc, suelo: 0x45456a, ambiente: 0.95, luz: 0xa9bcff, fuerza: 0.6, fondo: 0x222c55, cenit: 0x0e1436 },
+  noche: { cielo: 0x8296dc, suelo: 0x45456a, ambiente: 1.15, luz: 0xa9bcff, fuerza: 0.6, fondo: 0x222c55, cenit: 0x0e1436 },
   amanecer: { cielo: 0xf6d2c4, suelo: 0x8d7a86, ambiente: 1.5, luz: 0xffbd8c, fuerza: 1.1, fondo: 0xf4bfa3, cenit: 0x8197cc },
   dia: { cielo: 0xe4f2ff, suelo: 0x9a8f7c, ambiente: 1.7, luz: 0xfff1d6, fuerza: 2.2, fondo: 0xa9d3ee, cenit: 0x5f9fd8 },
   atardecer: { cielo: 0xf0b9b0, suelo: 0x80687e, ambiente: 1.45, luz: 0xff9c68, fuerza: 1.1, fondo: 0xec9a78, cenit: 0x6462a4 },
@@ -44,7 +44,7 @@ export function luzDe(hora: number, nubes: number): Luz {
   let m = altura > 0 ? mezclar(borde, MOMENTOS.dia, suave(0.02, 0.38, altura)) : mezclar(borde, MOMENTOS.noche, suave(0.02, 0.3, -altura));
   const noche = suave(-0.05, 0.3, -altura);
   // Nublado: gris, y de noche solo un poco más oscuro.
-  m = mezclar(m, mezclar(GRIS, { ...MOMENTOS.noche, ambiente: 0.8, fuerza: 0.25, fondo: 0x1c2342 }, noche), nubes * 0.85);
+  m = mezclar(m, mezclar(GRIS, { ...MOMENTOS.noche, ambiente: 1, fuerza: 0.25, fondo: 0x1c2342 }, noche), nubes * 0.85);
   // Al pasar del sol a la luna la fuerza baja a cero, para que las sombras no salten de lado.
   const fuerza = m.fuerza * suave(0, 0.09, Math.abs(altura)), signo = altura >= 0 ? 1 : -1;
   const x = Math.cos(vuelta) * signo, y = Math.max(altura * signo, 0.28), z = 0.38, largo = Math.hypot(x, y, z);
@@ -95,8 +95,8 @@ void main() {
   if (d.y > 0.04) {
     vec2 q = floor((d.xz / (d.y + 0.12)) * 26.0 + vec2(tiempo * 0.12, 0.0));
     float n = ruido(q * 0.09) * 0.6 + ruido(q * 0.23 + 9.0) * 0.4;
-    float corte = mix(0.66, 0.2, nubes), hay = step(corte, n) * smoothstep(0.04, 0.16, d.y);
-    vec3 blanca = mix(fondo, vec3(1.0), mix(0.62, 0.1, max(noche, nubes)));
+    float corte = mix(0.66, 0.2, nubes), hay = step(corte, n) * smoothstep(0.04, 0.3, d.y);
+    vec3 blanca = mix(fondo, vec3(1.0), mix(0.62, 0.14, nubes) * mix(1.0, 0.07, noche));
     color = mix(color, n > corte + 0.07 ? blanca : mix(blanca, cenit, 0.22), hay * 0.88);
   }
   gl_FragColor = vec4(mix(color, ${HONDO}, hondura), 1.0);
