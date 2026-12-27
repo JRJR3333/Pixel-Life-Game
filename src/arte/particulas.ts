@@ -1,7 +1,7 @@
 // Trozos, humo, chispas, gas, lluvia y nieve: cubos pequeños en una sola orden de dibujo.
 import { BoxGeometry, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, MeshLambertMaterial, type Object3D } from 'three';
 import type { Punto } from '../comun/puerta.ts';
-import { aspectoDe, coloresDe } from './aspectos.ts';
+import { aspectoOGris, coloresDe } from './aspectos.ts';
 
 export type Particula = 'trozos' | 'gas' | 'humo' | 'chispas' | 'salpicadura';
 export interface Particulas {
@@ -63,7 +63,7 @@ export function crearParticulas(tope: number): Particulas {
   const coloresDeTrozos = (aspecto: string) => {
     let c = trozos.get(aspecto);
     if (!c) {
-      const puntos = coloresDe(aspectoDe(aspecto).lados);
+      const puntos = coloresDe(aspectoOGris(aspecto).lados);
       trozos.set(aspecto, c = Array.from({ length: 12 }, (_, i) => puntos[(i * 397) % puntos.length]));
     }
     return c;

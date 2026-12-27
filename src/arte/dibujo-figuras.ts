@@ -3,9 +3,9 @@ import {
   BoxGeometry, Color, DynamicDrawUsage, Euler, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, type Object3D, Quaternion, Vector3,
 } from 'three';
 import type { Vista } from '../comun/puerta.ts';
-import { type Figura, montar, talla, UTILES } from './figuras.ts';
+import { type Figura, GENES, montar, talla, UTILES } from './figuras.ts';
 import { posar } from './posturas.ts';
-import { aspectoDe } from './aspectos.ts';
+import { aspectoOGris } from './aspectos.ts';
 
 export interface Figuras {
   readonly objeto: Object3D;
@@ -74,17 +74,17 @@ export function crearFiguras(tope: number): Figuras {
     }
     return f;
   };
-  /** Lo que se lleva en la mano: un útil, o un cubo pequeño del color del bloque. */
-  const enMano = new Map<string, Figura>();
-  const manoDe = (id: string): Figura => {
-    let f = enMano.get(id);
+  /** Lo que no es un ser: un útil, o un cubo pequeño del color del bloque. En la mano se agarra; suelto, se apoya. */
+  const cosas = new Map<string, Figura>();
+  const cosa = (id: string, enMano: boolean): Figura => {
+    const clave = enMano ? `mano|${id}` : id;
+    let f = cosas.get(clave);
     if (!f) {
-      if (Object.hasOwn(UTILES, id)) f = montar(id);
-      else {
-        const c = aspectoDe(id).colorMapa;
-        f = { piezas: [{ papel: 'util', de: -1, en: [0, -0.02, -0.08], caja: [0.17, 0.17, 0.17], centro: [0, 0, 0], color: Number(c), punta: 1, gira: [0, 0, 0] }], pierna: 1, ancho: 0.2, alto: 0.2, largo: 0.2 };
-      }
-      enMano.set(id, f);
+      f = Object.hasOwn(UTILES, id) ? montar(id) : {
+        piezas: [{ papel: 'util', de: -1, en: enMano ? [0, -0.02, -0.08] : [0, 0.085, 0], caja: [0.17, 0.17, 0.17], centro: [0, 0, 0], color: Number(aspectoOGris(id).colorMapa), punta: 1, gira: [0, 0, 0] }],
+        pierna: 1, ancho: 0.17, alto: 0.17, largo: 0.17,
+      };
+      cosas.set(clave, f);
     }
     return f;
   };
@@ -119,18 +119,18 @@ export function crearFiguras(tope: number): Figuras {
     pintar(vistas) {
       n = 0;
       for (const v of vistas) {
-        const f = montada(v), t = talla(v.figura, v.edad ?? 1, v.genes), golpe = v.golpe ?? 0;
+        const esSer = Object.hasOwn(GENES, v.figura), f = esSer ? montada(v) : cosa(v.figura, false), t = talla(v.figura, v.edad ?? 1, v.genes), golpe = v.golpe ?? 0;
         const p = posar(v.figura, v.gesto, v.fase, f.pierna * t, v.mirada ?? 0);
-        const esUtil = Object.hasOwn(UTILES, v.figura);
-        angulos.set(p.cuerpo[0], v.giro + p.cuerpo[1], p.cuerpo[2], 'YXZ');
+        if (esSer) angulos.set(p.cuerpo[0], v.giro + p.cuerpo[1], p.cuerpo[2], 'YXZ');
+        else angulos.set(0, v.giro, 0, 'YXZ');
         tamano.setScalar(t);
         if (v.alto) tamano.y *= v.alto / (ALTO_PERSONA * t);
-        raiz.compose(lugar.set(v.x, v.y + (esUtil ? 0 : p.sube * f.pierna * tamano.y), v.z), giro.setFromEuler(angulos), tamano);
-        const agarre = dibujar(f, raiz, golpe, esUtil ? sinGiro : p.giro);
+        raiz.compose(lugar.set(v.x, v.y + (esSer ? p.sube * f.pierna * tamano.y : 0), v.z), giro.setFromEuler(angulos), tamano);
+        const agarre = dibujar(f, raiz, golpe, esSer ? p.giro : sinGiro);
         if (v.mano && agarre >= 0) {
           // El mango queda hacia delante y arriba.
           mano.makeRotationX(-1.15).setPosition(0, -0.06, 0).premultiply(huesos[agarre]);
-          dibujar(manoDe(v.mano), mano, golpe, sinGiro);
+          dibujar(cosa(v.mano, true), mano, golpe, sinGiro);
         }
       }
       malla.count = n;

@@ -58,3 +58,15 @@ export function aspectoDe(id: string): Aspecto {
   if (!a) throw new Error(`No existe el aspecto "${id}"`);
   return a;
 }
+
+const avisados = new Set<string>();
+/** Como `aspectoDe`, pero lo desconocido sale gris y avisa una vez: para lo que ya está en una partida y no debe pararla. */
+export function aspectoOGris(id: string): Aspecto {
+  const a = aspectos.get(id);
+  if (a) return a;
+  if (!avisados.has(id)) {
+    avisados.add(id);
+    console.warn(`Arte no conoce «${id}»: se dibuja en gris`);
+  }
+  return aspectoDe('ceniza');
+}

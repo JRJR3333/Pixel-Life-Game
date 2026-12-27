@@ -49,6 +49,19 @@ test('las figuras van en una sola orden, no pasan de su tope y aguantan bloques 
   f.destruir();
 });
 
+test('un bloque suelto es un cubo pequeño, y lo desconocido sale gris y avisa una vez sin parar el juego', (t) => {
+  const avisos = t.mock.method(console, 'warn', () => {});
+  const f = crearFiguras(9), malla = f.objeto as unknown as { count: number }, p = crearParticulas(20);
+  f.pintar([vista({ figura: 'tierra' }), vista({ figura: 'tronco' })]);
+  assert.equal(malla.count, 2);
+  assert.equal(avisos.mock.callCount(), 0);
+  for (let i = 0; i < 3; i++) f.pintar([vista({ figura: 'cosa_rara', gesto: 'dormir' }), vista({ mano: 'cosa_rara' })]);
+  assert.ok(malla.count > 2);
+  p.soltar('trozos', 0, 0, 0, 3, 'cosa_rara');
+  assert.ok(medidas('tierra').alto > 0);
+  assert.equal(avisos.mock.callCount(), 1);
+});
+
 test('la luz cambia sin saltos, de noche se ve y el sol va de este a oeste', () => {
   let antes = luzDe(0, 0);
   for (let i = 1; i <= 2400; i++) {
