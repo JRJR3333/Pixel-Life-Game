@@ -1,5 +1,5 @@
 {
-  "fase": 2,
+  "fase": 3,
   "trabajan": [1, 2, 3, 6],
   "carpetas": {
     "1": ["src/motor/", "src/comun/"],
