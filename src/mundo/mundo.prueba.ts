@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { aspectoDe } from '../arte/puerta.ts';
 import { Estado, MUNDO } from '../comun/puerta.ts';
 import { LAGOS, POBLADOS } from './ajustes.ts';
 import { componer } from './fichas.ts';
@@ -38,6 +39,10 @@ test('se rompen los sólidos menos el fondo, y lo que sueltan se puede poner y r
     if (b.golpes === null) assert.equal(b.suelta, null, b.id);
     else if (b.suelta) assert.ok(BLOQUES.find((s) => s.id === b.suelta)!.golpes, b.id);
   }
+});
+
+test('Arte sabe dibujar todos los bloques: si falta uno, el juego no arranca', () => {
+  for (const b of BLOQUES) if (b.estado !== Estado.aire) assert.doesNotThrow(() => aspectoDe(b.aspecto), b.id);
 });
 
 test('la misma semilla da el mismo mundo en cualquier orden, y otra semilla da otro', () => {
