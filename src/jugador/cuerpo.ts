@@ -36,6 +36,8 @@ export class Cuerpo {
   nadando = false;
   /** Velocidad con la que ha tocado el suelo en el último paso; 0 si no acaba de caer. */
   golpe = 0;
+  /** Acaba de aparecer o de dejar de volar: la primera caída no cuenta. */
+  private perdonada = true;
   /** Metros que ha subido o bajado de golpe por un escalón en el último paso; la cámara los suaviza. */
   escalonado = 0;
   /** Metros andados en total, para el balanceo de piernas. */
@@ -59,6 +61,7 @@ export class Cuerpo {
     this.vel.x = this.vel.y = this.vel.z = 0;
     this.enSuelo = false;
     this.sinSuelo = GRACIA;
+    this.perdonada = true;
   }
 
   /** Avanza PASO segundos. giro: 0 mira hacia -Z y crece hacia la izquierda. */
@@ -83,7 +86,7 @@ export class Cuerpo {
     vel.x += (pideX - vel.x) * agarre;
     vel.z += (pideZ - vel.z) * agarre;
 
-    if (this.nadando) { this.nadar(quiere); return; }
+    if (this.nadando) { this.perdonada = false; this.nadar(quiere); return; }
     if (this.enSuelo) this.sinSuelo = 0; else this.sinSuelo += PASO;
     const salta = quiere.saltar && this.sinSuelo < GRACIA;
     const pisaba = this.enSuelo;
@@ -104,7 +107,10 @@ export class Cuerpo {
     const movido = this.mover('y', bajada);
     const choca = Math.abs(movido - bajada) > 1e-9;
     this.enSuelo = choca && bajada < 0;
-    if (this.enSuelo && !pisaba) this.golpe = -vel.y;
+    if (this.enSuelo && !pisaba) {
+      this.golpe = this.perdonada ? 0 : -vel.y;
+      this.perdonada = false;
+    }
     if (choca) vel.y = 0;
 
     // Al bajar una escalera se pega al suelo, en vez de ir dando saltitos.
@@ -123,6 +129,7 @@ export class Cuerpo {
     const { pos, vel, vuelo } = this, largo = Math.max(1, Math.hypot(quiere.adelante, quiere.lado));
     const a = quiere.adelante / largo, l = quiere.lado / largo, sen = Math.sin(giro), cos = Math.cos(giro);
     this.agachado = this.nadando = this.enSuelo = false;
+    this.perdonada = true;
     this.corriendo = quiere.correr;
     const v = (quiere.correr ? vuelo.aprisa : vuelo.rapidez) * this.veloz;
     vel.x = (-sen * a + cos * l) * v; vel.z = (-cos * a - sen * l) * v; vel.y = 0;
