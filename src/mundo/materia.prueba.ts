@@ -177,6 +177,55 @@ test('al cortar la base, el árbol cae entero, suelta su madera y no se lleva al
   assert.equal(m.es(14, S + 1, 0), 'tronco');
 });
 
+/** Hojas que no llegan a ninguna madera pasando de hoja en hoja, también en diagonal. */
+function sueltas(m: ReturnType<typeof mundo>): number {
+  const hojas = new Set<string>(), pila: string[] = [];
+  for (const [k, n] of m.cambiados) {
+    if (/^hojas/.test(BLOQUES[n].id)) hojas.add(k);
+    else if (/^tronco/.test(BLOQUES[n].id)) pila.push(k);
+  }
+  for (let k = pila.pop(); k; k = pila.pop()) {
+    const [x, y, z] = k.split(',').map(Number);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+      const v = `${(x + a) & (L - 1)},${y + b},${(z + c) & (L - 1)}`;
+      if (hojas.delete(v)) pila.push(v);
+    }
+  }
+  return hojas.size;
+}
+/** Quita toda la madera de esas alturas, en los árboles plantados en esos sitios. */
+const cortar = (m: ReturnType<typeof mundo>, capas: number[], en: [number, number][]) => {
+  for (const c of capas) for (const [x, z] of en) for (let a = -4; a < 6; a++) for (let b = -4; b < 6; b++)
+    if (/^tronco/.test(m.es(x + a, S + c, z + b))) m.pon(x + a, S + c, z + b, 'aire');
+};
+
+test('al talar no queda ninguna hoja en el aire: árboles sueltos de muchas formas', () => {
+  for (let r = 1; r <= 25; r++) {
+    const m = mundo();
+    plantar(m, 0, 0, azar(r, 1, 2));
+    cortar(m, [3, 4], [[0, 0]]);
+    m.pasar(20);
+    assert.equal(m.cuenta(/^hojas/), 0, `árbol ${r}`);
+  }
+});
+
+test('al talar varios árboles con las copas unidas no quedan hojas sin madera, en cualquier orden', () => {
+  for (let r = 1; r <= 12; r++) {
+    const m = mundo(), sitios: [number, number][] = [[0, 0], [11, 3], [4, 12], [22, 5]];
+    sitios.forEach(([x, z], i) => plantar(m, x, z, azar(r, i, 3)));
+    // El último se queda en pie.
+    const caen = sitios.slice(0, 3);
+    if (r % 2) cortar(m, [3, 4], caen);
+    else for (const s of caen) { cortar(m, [2], [s]); m.pasar(0.3 * (r % 5)); }
+    m.pasar(40);
+    // Alguna forma de árbol nace con una masa de hojas aparte: esa no cuenta mientras el árbol siga en pie.
+    const enPie = mundo();
+    plantar(enPie, 22, 5, azar(r, 3, 3));
+    assert.ok(sueltas(m) <= sueltas(enPie), `bosque ${r}: ${sueltas(m)} hojas sueltas`);
+    assert.ok(m.cuenta(/^hojas/) > 200, 'el que sigue en pie conserva su copa');
+  }
+});
+
 test('el lago de montaña se hiela y el del valle no; junto al calor no hiela', () => {
   for (const [alto, hiela] of [[MAR + 250, true], [MAR + 10, false]] as const) {
     const m = mundo(null, new Map(), alto);

@@ -2,6 +2,7 @@
 // Cada regla tiene un tope por paso; lo que sobra espera al siguiente.
 import { CUBO, type Celda, type Entorno, type Materia, type Punto } from '../comun/puerta.ts';
 import { ARBOL, CAIDAS, CLIMA, FUEGO, LENTO, LIQUIDOS, PASO, TEMPERATURA } from './ajustes.ts';
+import { VUELO } from './arboles.ts';
 import { aireA, lluviaEn } from './clima.ts';
 import { AIRE, BLOQUES, MATERIA, numeroDeBloque } from './fichas.ts';
 import { ALTO, dentro, LADO } from './medidas.ts';
@@ -28,7 +29,7 @@ const xDe = (k: number) => k % LADO, zDe = (k: number) => Math.floor(k / LADO) %
 /** Lo que está a medias, para seguir al volver a la partida. Los bloques van por su id. */
 interface Guardado {
   llamas: [clave: number, quedan: number, salto: number, deja: string][];
-  flojos: number[]; arboles: number[]; derribo: number[];
+  flojos: number[]; arboles: number[]; copas: number[]; derribo: number[];
   corrientes: [liquido: string, claves: number[]][];
 }
 
@@ -36,6 +37,10 @@ interface Guardado {
 export function crearMateria(entorno: Entorno, guardado: unknown, dado: () => number = Math.random): Materia {
   const { cubos, sucesos, reloj, jugador } = entorno;
   const flojos = new Set<number>(), cayendo = new Set<number>(), arboles = new Set<number>();
+  /** Hojas que han perdido algo al lado: hay que ver si siguen unidas a alguna madera. */
+  const copas = new Set<number>();
+  /** Madera y hojas que llegaban a una zona sin cargar: se miran al volver. */
+  const arbolesLejos = new Set<number>(), copasLejos = new Set<number>();
   /** Por cada líquido, los cubos que hay que volver a mirar. */
   const corrientes = new Map([...CON_NIVEL.keys()].map((l) => [l, new Set<number>()]));
   const llamas = new Map<number, Llama>();
@@ -87,7 +92,7 @@ export function crearMateria(entorno: Entorno, guardado: unknown, dado: () => nu
     if (MATERIA[ahora].solido || !MATERIA[Math.max(AIRE, antes)].solido) return;
     for (const [a, b, c] of TODOS) {
       const n = en(x + a, y + b, z + c);
-      if (n > 0 && MATERIA[n].arbol === 'madera') arboles.add(clave(x + a, y + b, z + c));
+      if (n > 0 && MATERIA[n].arbol) (MATERIA[n].arbol === 'madera' ? arboles : copas).add(clave(x + a, y + b, z + c));
     }
   }
   const revisar = (k: number) => { for (const c of corrientes.values()) c.add(k); };
@@ -231,21 +236,23 @@ export function crearMateria(entorno: Entorno, guardado: unknown, dado: () => nu
 
   // --- Árboles
 
-  /** Recorre la madera unida a este cubo. Si no toca el suelo, se derrumba con sus hojas. */
-  function talar(k0: number) {
+  /** Recorre la madera unida a este cubo. Si no toca el suelo, se derrumba con sus hojas. Devuelve si ha habido que recorrer algo. */
+  function talar(k0: number): boolean {
     const inicio = en(xDe(k0), yDe(k0), zDe(k0));
-    if (inicio <= 0 || MATERIA[inicio].arbol !== 'madera') return;
+    if (inicio <= 0 || MATERIA[inicio].arbol !== 'madera') return false;
     const madera = new Set([k0]);
+    // Todo lo recorrido comparte la suerte del primero.
+    const seSujeta = () => { for (const k of madera) arboles.delete(k); return true; };
     for (const k of madera) {
       const x = xDe(k), y = yDe(k), z = zDe(k);
       for (const [a, b, c] of TODOS) {
         const n = en(x + a, y + b, z + c);
-        if (n < 0) return;
+        if (n < 0) { arbolesLejos.add(k0); return true; }
         if (!MATERIA[n].solido) continue;
         if (MATERIA[n].arbol === 'madera') madera.add(clave(x + a, y + b, z + c));
-        else if (!MATERIA[n].arbol && Math.abs(a) + Math.abs(b) + Math.abs(c) === 1) return; // se apoya en algo
+        else if (!MATERIA[n].arbol && Math.abs(a) + Math.abs(b) + Math.abs(c) === 1) return seSujeta(); // se apoya en algo
       }
-      if (madera.size > ARBOL.madera) return;
+      if (madera.size > ARBOL.madera) return seSujeta();
     }
     for (const k of madera) arboles.delete(k);
     const cuenta = new Map<number, number>();
@@ -274,6 +281,36 @@ export function crearMateria(entorno: Entorno, guardado: unknown, dado: () => nu
     const caen = [...madera];
     for (const [k, d] of suya) if (d <= (ajena.get(k) ?? Infinity)) caen.push(k);
     derribo = derribo.concat(caen.sort((a, b) => a - b));
+    // Alguna masa de la copa puede no tocar al resto: se repasa todo lo que hay alrededor de la madera.
+    const x0 = xDe(k0), z0 = zDe(k0);
+    let abajo: number = ALTO, arriba = 0;
+    for (const k of madera) { abajo = Math.min(abajo, yDe(k)); arriba = Math.max(arriba, yDe(k)); }
+    for (let y = abajo; y <= arriba + ARBOL.sobra; y++) for (let c = -VUELO; c <= VUELO; c++) for (let b = -VUELO; b <= VUELO; b++) {
+      const n = en(x0 + b, y, z0 + c), k = clave(x0 + b, y, z0 + c);
+      if (n > 0 && MATERIA[n].arbol === 'hojas' && !suya.has(k)) copas.add(k);
+    }
+    return true;
+  }
+
+  /** Sigue las hojas unidas a esta, también en diagonal. Si ninguna toca madera, caen todas. Devuelve cuántas ha mirado. */
+  function repasarCopa(k0: number): number {
+    copas.delete(k0);
+    const inicio = en(xDe(k0), yDe(k0), zDe(k0));
+    if (inicio <= 0 || MATERIA[inicio].arbol !== 'hojas') return 1;
+    const hojas = new Set([k0]);
+    let sujetas = false;
+    seguir: for (const k of hojas) {
+      const x = xDe(k), y = yDe(k), z = zDe(k);
+      for (const [a, b, c] of TODOS) {
+        const n = en(x + a, y + b, z + c);
+        if (n < 0) copasLejos.add(k0);
+        if (n < 0 || MATERIA[n].arbol === 'madera') { sujetas = true; break seguir; }
+        if (MATERIA[n].arbol === 'hojas') hojas.add(clave(x + a, y + b, z + c));
+      }
+    }
+    for (const k of hojas) copas.delete(k);
+    if (!sujetas) derribo = derribo.concat([...hojas].sort((a, b) => a - b));
+    return hojas.size;
   }
 
   function derribar() {
@@ -324,11 +361,17 @@ export function crearMateria(entorno: Entorno, guardado: unknown, dado: () => nu
     }
     arder(PASO);
     if (derribo.length) derribar();
-    else for (const k of arboles) { arboles.delete(k); talar(k); break; }
+    else if (arboles.size) {
+      for (const k of arboles) { arboles.delete(k); if (talar(k)) break; }
+    }
+    else for (let miradas = 0; copas.size && !derribo.length && miradas < ARBOL.repaso;) { const [k] = copas; miradas += repasarCopa(k); }
     lento();
     if (pasos % 50 === 0) {
       for (const [l, s] of lejos) for (const k of s) corrientes.get(l)!.add(k);
       lejos.clear();
+      for (const k of arbolesLejos) arboles.add(k);
+      for (const k of copasLejos) copas.add(k);
+      arbolesLejos.clear(); copasLejos.clear();
     }
   }
 
@@ -356,6 +399,7 @@ export function crearMateria(entorno: Entorno, guardado: unknown, dado: () => nu
     }
     for (const k of g.flojos ?? []) flojos.add(k);
     for (const k of g.arboles ?? []) arboles.add(k);
+    for (const k of g.copas ?? []) copas.add(k);
     derribo = [...g.derribo ?? []];
     for (const [id, ks] of g.corrientes ?? []) {
       const cola = corrientes.get(BLOQUES.findIndex((b) => b.id === id));
@@ -382,13 +426,13 @@ export function crearMateria(entorno: Entorno, guardado: unknown, dado: () => nu
     },
     guardar: (): Guardado => ({
       llamas: [...llamas].map(([k, l]) => [k, l.quedan, l.salto, BLOQUES[l.deja].id]),
-      flojos: [...flojos, ...cayendo], arboles: [...arboles], derribo,
+      flojos: [...flojos, ...cayendo], arboles: [...arboles, ...arbolesLejos], copas: [...copas, ...copasLejos], derribo,
       corrientes: [...corrientes].map(([l, s]) => [BLOQUES[l].id, [...s, ...(lejos.get(l) ?? [])]]),
     }),
     datos: () => {
       let agua = 0;
       for (const s of corrientes.values()) agua += s.size;
-      return { 'Reglas del mundo': `${ms.toFixed(1)} ms por paso`, 'Cubos en marcha': flojos.size + cayendo.size + agua + llamas.size + derribo.length };
+      return { 'Reglas del mundo': `${ms.toFixed(1)} ms por paso`, 'Cubos en marcha': flojos.size + cayendo.size + agua + llamas.size + arboles.size + copas.size + derribo.length };
     },
   };
 }

@@ -79,6 +79,10 @@ export const ARBOL = {
   hojas: 8000,
   /** Cubos que desaparecen por paso al derrumbarse. */
   porPaso: 120,
+  /** Hojas que se repasan por paso, más o menos, para ver si siguen unidas a un árbol. */
+  repaso: 1000,
+  /** Cubos que la copa sube por encima de la madera, como mucho. */
+  sobra: 8,
 };
 
 /** Hielo y hierba que rebrota: columnas al azar que se miran por segundo, y a qué distancia de los pies. */
