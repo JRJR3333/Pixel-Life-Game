@@ -72,6 +72,8 @@ export function crearJugador(op: OpcionesJugador): Jugador {
   const pintar = () => {
     interfaz.mostrar(jugando, tactil, vertical, enMapa);
     if (mapa) mapa.panel.hidden = !enMapa || vertical;
+    mapa?.mostrar(jugando, tactil);
+    interfaz.raiz.classList.toggle('ju-con-dedos', tactil);
     pantalla.raiz.hidden = !jugando || !tactil;
     if (trabajo) trabajo.barra.raiz.hidden = !jugando;
   };
@@ -104,7 +106,8 @@ export function crearJugador(op: OpcionesJugador): Jugador {
     tactil = esTactil;
     medir();
   };
-  const avisos = { vista, mapa: abrirMapa, pausa, usado, hueco: (n: number, sumar: boolean) => mochila.elegir(sumar ? mochila.elegido + n : n) };
+  const avisos = { vista, mapa: abrirMapa, pausa, usado, hueco: (n: number, sumar: boolean) => mochila.elegir(sumar ? mochila.elegido + n : n),
+    toque: (x: number, y: number) => { if (mapa?.contiene(x, y)) abrirMapa(); } };
 
   const mochila = new Mochila(), recuerdo = new Recuerdo('mochila', op.nacimiento);
   mochila.deTexto(recuerdo.leer(), (id) => BLOQUES.some((b) => b.id === id));
@@ -122,7 +125,7 @@ export function crearJugador(op: OpcionesJugador): Jugador {
   const pantalla = new Tactil(interfaz.raiz, mandos, avisos, !!op.cubos);
   interfaz.raiz.prepend(pantalla.raiz); // debajo de los botones de arriba y de los menús
 
-  const mapa = op.relieve ? new Minimapa(interfaz.arriba, interfaz.raiz, op.relieve, op.nacimiento, ajustes, {
+  const mapa = op.relieve ? new Minimapa(interfaz.raiz, op.relieve, op.nacimiento, ajustes, {
     abrir: abrirMapa, cerrar: seguir, cambio: () => guardarAjustes(ajustes),
   }) : null;
 

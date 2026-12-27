@@ -10,7 +10,7 @@ const ESTILO = `
 .ju-boton{pointer-events:auto;color:#fff;font:inherit;background:rgba(20,24,28,.5);border:1.5px solid rgba(255,255,255,.55);border-radius:12px;padding:0 14px;min-height:44px;cursor:pointer}
 .ju-pulsado{background:rgba(255,255,255,.75)!important;color:#1b2126}
 .ju-arriba{position:absolute;top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));display:flex;align-items:flex-start;gap:8px}
-.ju-mapa{position:relative;padding:0;overflow:hidden}
+.ju-mapa{position:absolute;left:calc(12px + env(safe-area-inset-left));bottom:calc(12px + env(safe-area-inset-bottom));padding:0;overflow:hidden}
 .ju-mapa canvas,.ju-mundo canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
 .ju-flecha{position:absolute;left:50%;top:50%;width:12px;height:16px;margin:-8px -6px;background:#1b2126;clip-path:polygon(50% 0,100% 100%,50% 78%,0 100%)}
 .ju-flecha::after{content:'';position:absolute;inset:3px 2.5px 3px;background:#fff;clip-path:inherit}
@@ -24,7 +24,7 @@ const ESTILO = `
 .ju-zona-mirar,.ju-zona-andar{position:absolute;pointer-events:auto}
 .ju-zona-mirar{inset:0}
 .ju-zona-andar{left:0;bottom:0;width:42%;height:75%}
-.ju-base{position:absolute;left:calc(36px + env(safe-area-inset-left));bottom:calc(36px + env(safe-area-inset-bottom));border-radius:50%;border:1.5px solid rgba(255,255,255,.55);background:rgba(20,24,28,.3)}
+.ju-base{position:absolute;left:calc(128px + env(safe-area-inset-left));bottom:calc(12px + env(safe-area-inset-bottom));border-radius:50%;border:1.5px solid rgba(255,255,255,.55);background:rgba(20,24,28,.3)}
 .ju-palanca{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px;border-radius:50%;background:rgba(255,255,255,.65)}
 .ju-saltar,.ju-agachar,.ju-romper,.ju-poner{position:absolute;border-radius:50%;padding:0}
 .ju-saltar{width:84px;height:84px;right:calc(28px + env(safe-area-inset-right));bottom:calc(36px + env(safe-area-inset-bottom))}
@@ -38,8 +38,13 @@ const ESTILO = `
 .ju-bloque{position:absolute;inset:7px 7px 11px;border-radius:2px;box-shadow:inset 0 -5px rgba(0,0,0,.22)}
 .ju-cantidad{position:absolute;right:3px;bottom:1px;font-size:12px;text-shadow:0 0 2px #000,0 0 2px #000,0 1px 2px #000}
 .ju-barra-aviso{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);margin:0;padding:6px 12px;border-radius:8px;background:rgba(20,24,28,.75);white-space:nowrap}
-@media(max-width:700px){.ju-barra{left:calc(50% - 20px)}.ju-boton.ju-hueco{width:32px}}
-@media(max-aspect-ratio:1){.ju-barra{left:50%;bottom:calc(220px + env(safe-area-inset-bottom))}.ju-boton.ju-hueco{width:36px}}
+/* Con dedos, los huecos llenan lo que queda entre el joystick y Agachar. */
+.ju-con-dedos .ju-barra{left:calc(240px + env(safe-area-inset-left));right:calc(204px + env(safe-area-inset-right));transform:none;justify-content:center}
+.ju-con-dedos .ju-boton.ju-hueco{flex:0 1 40px;width:auto;min-width:0}
+/* Móvil pequeño en horizontal: no caben abajo. */
+@media(max-width:740px) and (min-aspect-ratio:1){.ju-con-dedos .ju-barra{left:84px;right:180px;top:calc(12px + env(safe-area-inset-top));bottom:auto}.ju-con-dedos .ju-barra-aviso{top:52px;bottom:auto}}
+/* En vertical, el joystick va encima del mapa y los huecos, encima de todo. */
+@media(max-aspect-ratio:1){.ju-con-dedos .ju-base{left:calc(12px + env(safe-area-inset-left));bottom:calc(128px + env(safe-area-inset-bottom))}.ju-con-dedos .ju-barra{left:8px;right:8px;bottom:calc(244px + env(safe-area-inset-bottom))}}
 .ju-panel{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(12,16,20,.6);pointer-events:auto}
 .ju-caja{width:min(400px,92%);max-height:94%;overflow:auto;padding:20px;border-radius:16px;background:#1b2126;display:grid;gap:12px;touch-action:pan-y}
 .ju-caja h2{margin:0;font-size:20px}
@@ -56,7 +61,7 @@ const AYUDA_TACTIL = 'Pulgar izquierdo: andar. Doble toque y adelante: correr.\n
 export class Interfaz {
   readonly raiz: HTMLElement;
   private readonly estilo: HTMLStyleElement;
-  readonly arriba: HTMLElement;
+  private readonly arriba: HTMLElement;
   private readonly botones: HTMLButtonElement[];
   private readonly mira: HTMLElement;
   private readonly menu: HTMLElement;
