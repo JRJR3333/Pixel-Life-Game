@@ -1,4 +1,3 @@
-// Cambio de prueba del bloqueo entre áreas; no se une.
 // Lo común a teclado y pantalla táctil: los dos escriben aquí y el juego solo lee de aquí.
 import type { Intencion } from './cuerpo.ts';
 
