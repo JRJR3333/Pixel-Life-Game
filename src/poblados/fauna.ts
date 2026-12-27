@@ -541,14 +541,16 @@ export class Fauna {
   /** Quita los hostiles a menos de esos metros y dice cuántos eran. */
   quitarHostiles(metros: number): number {
     const { jugador: j } = this.e;
-    const van = this.activos.filter((a) => a.f.caracter === 'hostil' && Math.hypot(this.cerca(a.x, j.x), this.cerca(a.z, j.z)) < metros);
+    // Se mira en las zonas y no en los activos: en pausa, los recién creados aún no lo son.
+    const van = [...this.zonas.values()].flatMap((z) => z.animales).filter((a) => a.f.caracter === 'hostil' && Math.hypot(this.cerca(a.x, j.x), this.cerca(a.z, j.z)) < metros);
     for (const a of van) { a.zona.tocada = true; this.quitar(a); }
     return van.length;
   }
 
   private quitar(a: Animal): void {
     a.zona.animales.splice(a.zona.animales.indexOf(a), 1);
-    this.activos.splice(this.activos.indexOf(a), 1);
+    const i = this.activos.indexOf(a);
+    if (i >= 0) this.activos.splice(i, 1);
   }
 
   guardar(): FaunaGuardada {
