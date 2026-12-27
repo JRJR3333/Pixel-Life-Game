@@ -1,5 +1,6 @@
 // Pantalla táctil: joystick a la izquierda, botones a la derecha y mirar arrastrando en lo demás.
 import { FICHA_CONTROLES, leerFicha } from './fichas.ts';
+import type { Accion } from './manos.ts';
 import { DobleToque, type Avisos, type Mandos } from './mandos.ts';
 
 export class Tactil {
@@ -20,7 +21,7 @@ export class Tactil {
   private x = 0;
   private y = 0;
 
-  constructor(padre: HTMLElement, mandos: Mandos, avisos: Avisos) {
+  constructor(padre: HTMLElement, mandos: Mandos, avisos: Avisos, conManos: boolean) {
     this.mandos = mandos;
     this.raiz = nodo(padre, 'div', 'ju-tactil');
     const mirar = nodo(this.raiz, 'div', 'ju-zona-mirar');
@@ -32,6 +33,10 @@ export class Tactil {
 
     const saltar = boton(this.raiz, 'ju-saltar', 'Saltar');
     this.agachar = boton(this.raiz, 'ju-agachar', 'Agachar');
+    if (conManos) {
+      this.botonDeMano('ju-romper', 'Romper', mandos.romper);
+      this.botonDeMano('ju-poner', 'Poner', mandos.poner);
+    }
     const signal = this.fin.signal;
     // Sin esto, Safari toma el doble toque por selección de texto y saca su lupa encima del juego.
     // Aquí dentro todo va con eventos pointer, que siguen llegando; un botón con «click» dejaría de funcionar.
@@ -89,6 +94,30 @@ export class Tactil {
   private ponerAgachar(si: boolean): void {
     this.mandos.quiere.agachar = si;
     this.agachar.classList.toggle('ju-pulsado', si);
+  }
+
+  /** Botón que se puede dejar apretado y arrastrar para mirar a la vez, con el mismo pulgar. */
+  private botonDeMano(clase: string, texto: string, accion: Accion): void {
+    const b = boton(this.raiz, clase, texto), signal = this.fin.signal;
+    let dedo = -1, x = 0, y = 0;
+    b.addEventListener('pointerdown', (ev) => {
+      if (dedo !== -1) return;
+      dedo = ev.pointerId; x = ev.clientX; y = ev.clientY;
+      b.setPointerCapture(dedo);
+      b.classList.add('ju-pulsado');
+      accion.sigue = accion.toque = true;
+    }, { signal });
+    b.addEventListener('pointermove', (ev) => {
+      if (ev.pointerId !== dedo || !this.activo) return;
+      this.mandos.mirar(ev.clientX - x, ev.clientY - y, this.ficha.dedo);
+      x = ev.clientX; y = ev.clientY;
+    }, { signal });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) b.addEventListener(t, (ev) => {
+      if (ev.pointerId !== dedo) return;
+      dedo = -1;
+      b.classList.remove('ju-pulsado');
+      accion.sigue = false;
+    }, { signal });
   }
 
   private andar(x: number, y: number): void {

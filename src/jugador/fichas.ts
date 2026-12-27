@@ -33,6 +33,17 @@ export const FICHA_MAPA = {
   descubre: e(96, 50, 200, 'm alrededor del jugador'),
 };
 
+export const FICHA_MANOS = {
+  alcance: e(4, 2, 8, 'm'),
+  golpes: e(4, 1, 10, 'por segundo'),
+  poner: e(6, 1, 10, 'cubos por segundo, sin soltar'),
+};
+
+export const FICHA_MOCHILA = {
+  huecos: e(9, 1, 9, 'huecos'),
+  porHueco: e(256, 1, 999, 'bloques iguales'),
+};
+
 export type Ficha = Record<string, Estadistica>;
 export type Valores<F extends Ficha> = { [K in keyof F]: number };
 

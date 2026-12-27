@@ -1,0 +1,49 @@
+// Los huecos de la mochila, abajo en el centro. Se toca uno para llevarlo en la mano.
+import { boton, nodo } from './tactil.ts';
+import type { Mochila } from './mochila.ts';
+
+export class Barra {
+  readonly raiz: HTMLElement;
+  private readonly mochila: Mochila;
+  private readonly aviso: HTMLElement;
+  private readonly huecos: { boton: HTMLButtonElement; color: HTMLElement; cantidad: HTMLElement }[];
+  private readonly color: (id: string) => number;
+  private version = -1;
+  private quitarAviso = 0;
+
+  constructor(padre: HTMLElement, mochila: Mochila, color: (id: string) => number) {
+    this.mochila = mochila; this.color = color;
+    this.raiz = nodo(padre, 'div', 'ju-barra');
+    this.aviso = nodo(this.raiz, 'p', 'ju-barra-aviso');
+    this.aviso.setAttribute('role', 'status');
+    this.aviso.hidden = true;
+    this.huecos = mochila.huecos.map((_, i) => {
+      const b = boton(this.raiz, 'ju-hueco', '');
+      b.addEventListener('pointerdown', (ev) => { ev.preventDefault(); mochila.elegir(i); });
+      return { boton: b, color: nodo(b, 'span', 'ju-bloque'), cantidad: nodo(b, 'span', 'ju-cantidad') };
+    });
+  }
+
+  /** Una vez por imagen; solo toca la página si la mochila ha cambiado. */
+  pintar(): void {
+    if (this.version === this.mochila.version) return;
+    this.version = this.mochila.version;
+    this.huecos.forEach((h, i) => {
+      const lleva = this.mochila.huecos[i];
+      h.boton.classList.toggle('ju-elegido', i === this.mochila.elegido);
+      h.boton.setAttribute('aria-label', lleva ? `${lleva.id.replaceAll('_', ' ')}, ${lleva.cantidad}` : `Hueco ${i + 1}, vacío`);
+      h.color.hidden = !lleva;
+      if (lleva) h.color.style.backgroundColor = `#${this.color(lleva.id).toString(16).padStart(6, '0')}`;
+      h.cantidad.textContent = lleva ? String(lleva.cantidad) : '';
+    });
+  }
+
+  avisar(texto: string): void {
+    this.aviso.textContent = texto;
+    this.aviso.hidden = false;
+    clearTimeout(this.quitarAviso);
+    this.quitarAviso = window.setTimeout(() => { this.aviso.hidden = true; }, 2000);
+  }
+
+  destruir(): void { clearTimeout(this.quitarAviso); this.raiz.remove(); }
+}

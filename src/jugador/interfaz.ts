@@ -26,9 +26,19 @@ const ESTILO = `
 .ju-zona-andar{left:0;bottom:0;width:42%;height:75%}
 .ju-base{position:absolute;left:calc(36px + env(safe-area-inset-left));bottom:calc(36px + env(safe-area-inset-bottom));border-radius:50%;border:1.5px solid rgba(255,255,255,.55);background:rgba(20,24,28,.3)}
 .ju-palanca{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px;border-radius:50%;background:rgba(255,255,255,.65)}
-.ju-saltar,.ju-agachar{position:absolute;border-radius:50%;padding:0}
+.ju-saltar,.ju-agachar,.ju-romper,.ju-poner{position:absolute;border-radius:50%;padding:0}
 .ju-saltar{width:84px;height:84px;right:calc(28px + env(safe-area-inset-right));bottom:calc(36px + env(safe-area-inset-bottom))}
 .ju-agachar{width:68px;height:68px;font-size:13px;right:calc(128px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom))}
+.ju-romper,.ju-poner{width:76px;height:76px}
+.ju-romper{right:calc(28px + env(safe-area-inset-right));bottom:calc(130px + env(safe-area-inset-bottom))}
+.ju-poner{right:calc(116px + env(safe-area-inset-right));bottom:calc(102px + env(safe-area-inset-bottom))}
+.ju-barra{position:absolute;left:50%;bottom:calc(8px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:2px}
+.ju-boton.ju-hueco{position:relative;width:40px;height:44px;min-height:0;padding:0;border-width:2px;border-radius:6px;border-color:rgba(255,255,255,.3)}
+.ju-boton.ju-elegido{border-color:#fff;background:rgba(20,24,28,.75)}
+.ju-bloque{position:absolute;inset:7px 7px 11px;border-radius:2px;box-shadow:inset 0 -5px rgba(0,0,0,.22)}
+.ju-cantidad{position:absolute;right:3px;bottom:1px;font-size:12px;text-shadow:0 0 2px #000,0 0 2px #000,0 1px 2px #000}
+.ju-barra-aviso{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);margin:0;padding:6px 12px;border-radius:8px;background:rgba(20,24,28,.75);white-space:nowrap}
+@media(max-width:700px){.ju-barra{bottom:calc(220px + env(safe-area-inset-bottom))}.ju-boton.ju-hueco{width:36px}}
 .ju-panel{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(12,16,20,.6);pointer-events:auto}
 .ju-caja{width:min(400px,92%);max-height:94%;overflow:auto;padding:20px;border-radius:16px;background:#1b2126;display:grid;gap:12px;touch-action:pan-y}
 .ju-caja h2{margin:0;font-size:20px}
@@ -39,8 +49,8 @@ const ESTILO = `
 .ju-boton:focus-visible,.ju-caja input:focus-visible{outline:3px solid #9fd8ae;outline-offset:2px}
 `;
 
-const AYUDA_ORDENADOR = 'W A S D: andar. Doble toque en W: correr.\nRatón: mirar. Espacio: saltar. Mayúsculas: agacharse.\nV: cambiar de cámara. M: mapa. Esc: pausa.';
-const AYUDA_TACTIL = 'Pulgar izquierdo: andar. Doble toque y adelante: correr.\nArrastra en el resto de la pantalla para mirar.';
+const AYUDA_ORDENADOR = 'W A S D: andar. Doble toque en W: correr.\nRatón: mirar. Espacio: saltar. Mayúsculas: agacharse.\nV: cambiar de cámara. M: mapa. Esc: pausa.\nClic izquierdo: romper. Clic derecho: poner. 1 a 9 o rueda: elegir bloque.';
+const AYUDA_TACTIL = 'Pulgar izquierdo: andar. Doble toque y adelante: correr.\nArrastra en el resto de la pantalla para mirar.\nRomper y Poner: apunta con la cruz. Sin soltar, siguen solos.';
 
 export class Interfaz {
   readonly raiz: HTMLElement;
