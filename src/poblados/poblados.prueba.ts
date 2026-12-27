@@ -306,6 +306,19 @@ test('ajustes: crea cualquier animal delante, y sin ataques nadie muerde', () =>
   assert.ok(!(p.vida.fauna as Fauna).activos.some((a) => a.f.caracter === 'hostil' && Math.hypot(a.x - p.jugador.x, a.z - p.jugador.z) < 55));
 });
 
+test('ajustes: en pausa también se quita un hostil recién creado, y solo a los hostiles', () => {
+  const p = partida();
+  p.correr(1);
+  const fauna = p.vida.fauna as Fauna, todos = () => [...fauna['zonas'].values()].flatMap((z) => z.animales).length;
+  truco(p, 'quitar-hostiles').usar();
+  const antes = todos(), activos = fauna.activos.length;
+  truco(p, 'crear-animal').usar('lobo');
+  assert.equal(todos(), antes + 1);
+  assert.equal(truco(p, 'quitar-hostiles').usar(), 'Hostiles quitados: 1');
+  assert.equal(todos(), antes);
+  assert.equal(fauna.activos.length, activos);
+});
+
 test('ajustes: termina lo empezado, lo construye todo y añade personas', () => {
   const p = partida();
   p.correr(60);
