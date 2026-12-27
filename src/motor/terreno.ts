@@ -39,6 +39,7 @@ const MAX_CARAS = 1 << 16;
 const MS_POR_IMAGEN = 2; // tiempo para montar lo que entregan los obreros
 const POR_OBRERO = 2; // encargos a la vez, para que ninguno espere parado
 const RADIO_HONDO = 3; // columnas alrededor del jugador que se cargan también bajo tierra
+const ANTES = 32; // metros más allá de lo que se ve en los que ya se va cargando
 const GUARDADOS = 160; // trozos que se conservan sin verse, por si se vuelve atrás
 
 export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
@@ -150,10 +151,14 @@ export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
 
   // --- Qué se ve ---
   const raiz = Math.max(1, Math.ceil(Math.log2((ajustes.vista / CUBO) / ZONA / 2)));
+  const claveDe = (nivel: number, tx: number, tz: number) => {
+    const m = MUNDO.lado / (ZONA << nivel) - 1;
+    return `${nivel},${tx & m},${tz & m}`;
+  };
+  const mirar = (nivel: number, tx: number, tz: number) => trozos.get(claveDe(nivel, tx, tz));
   const buscar = (nivel: number, tx: number, tz: number): Trozo => {
-    const por = MUNDO.lado / (ZONA << nivel);
-    tx &= por - 1; tz &= por - 1;
-    const clave = `${nivel},${tx},${tz}`;
+    const m = MUNDO.lado / (ZONA << nivel) - 1, clave = claveDe(nivel, tx, tz);
+    tx &= m; tz &= m;
     let t = trozos.get(clave);
     if (!t) trozos.set(clave, t = { nivel, tx, tz, mallas: null, pedido: false, visto: 0 });
     return t;
@@ -164,7 +169,8 @@ export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
     const dx = Math.max(tx * lado - x, 0, x - (tx + 1) * lado), dz = Math.max(tz * lado - z, 0, z - (tz + 1) * lado);
     return Math.hypot(dx, dz);
   };
-  const enVista = (nivel: number, tx: number, tz: number) => lejos(nivel, tx, tz) * CUBO < ajustes.vista;
+  const enVista = (nivel: number, tx: number, tz: number, margen = 0) => lejos(nivel, tx, tz) * CUBO < ajustes.vista + margen;
+  const hijosDe = (tx: number, tz: number) => [0, 1, 2, 3].map((i) => [tx * 2 + (i & 1), tz * 2 + (i >> 1)]);
 
   function enseñar(t: Trozo, tx: number, tz: number): void {
     const lado = (ZONA << t.nivel) * CUBO, g = t.mallas!;
@@ -176,34 +182,48 @@ export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
     g.visible = true;
   }
   const pide = (t: Trozo) => { if (!t.pedido) faltan.push(t); };
-  let faltan: Trozo[] = [];
+  let faltan: Trozo[] = [], huecos = 0;
 
   /** ¿Se puede cubrir este trozo con lo que hay? */
   function cubre(nivel: number, tx: number, tz: number): boolean {
-    if (!enVista(nivel, tx, tz)) return true;
-    const t = buscar(nivel, tx, tz);
+    if (!enVista(nivel, tx, tz, ANTES)) return true;
+    const t = buscar(nivel, tx, tz), seVe = enVista(nivel, tx, tz);
     t.visto = vuelta;
-    if (!parte(nivel, tx, tz)) { pide(t); return !!t.mallas; }
+    if (!parte(nivel, tx, tz)) { pide(t); return !seVe || tapan(nivel, tx, tz); }
     let todos = true;
-    for (let i = 0; i < 4; i++) if (!cubre(nivel - 1, tx * 2 + (i & 1), tz * 2 + (i >> 1))) todos = false;
+    for (const [a, b] of hijosDe(tx, tz)) if (!cubre(nivel - 1, a, b)) todos = false;
     if (!todos) pide(t); // el grande tapa el hueco mientras llegan los pequeños
     return todos || !!t.mallas;
+  }
+  /** Al alejarse, los pequeños que ya había siguen tapando hasta que llega el grande. */
+  function tapan(nivel: number, tx: number, tz: number): boolean {
+    if (!enVista(nivel, tx, tz)) return true;
+    const t = mirar(nivel, tx, tz);
+    return !!t?.mallas || (nivel > 0 && hijosDe(tx, tz).every(([a, b]) => tapan(nivel - 1, a, b)));
+  }
+  function pintarLoQueHay(nivel: number, tx: number, tz: number): void {
+    if (!enVista(nivel, tx, tz)) return;
+    const t = mirar(nivel, tx, tz);
+    if (t?.mallas) { t.visto = vuelta; enseñar(t, tx, tz); }
+    else if (nivel > 0) for (const [a, b] of hijosDe(tx, tz)) pintarLoQueHay(nivel - 1, a, b);
+    else huecos++;
   }
   const parte = (nivel: number, tx: number, tz: number) =>
     nivel > 0 && lejos(nivel, tx, tz) < ajustes.detalle * (ZONA << nivel);
   function pintar(nivel: number, tx: number, tz: number): void {
     if (!enVista(nivel, tx, tz)) return;
     const t = buscar(nivel, tx, tz);
-    if (!parte(nivel, tx, tz)) { if (t.mallas) enseñar(t, tx, tz); return; }
-    const hijos = [0, 1, 2, 3].map((i) => [tx * 2 + (i & 1), tz * 2 + (i >> 1)]);
+    if (!parte(nivel, tx, tz)) { pintarLoQueHay(nivel, tx, tz); return; }
+    const hijos = hijosDe(tx, tz);
     if (t.mallas && !hijos.every(([a, b]) => cubre(nivel - 1, a, b))) enseñar(t, tx, tz);
     else for (const [a, b] of hijos) pintar(nivel - 1, a, b);
   }
 
   function decidir(): void {
     vuelta++;
+    huecos = 0;
     faltan = [];
-    const lado = ZONA << raiz, alcance = Math.ceil(ajustes.vista / CUBO / lado);
+    const lado = ZONA << raiz, alcance = Math.ceil((ajustes.vista + ANTES) / CUBO / lado);
     const rx = Math.floor(x / lado), rz = Math.floor(z / lado);
     for (const t of trozos.values()) if (t.mallas) t.mallas.visible = false;
     for (let k = rz - alcance; k <= rz + alcance; k++) for (let i = rx - alcance; i <= rx + alcance; i++) {
@@ -262,6 +282,7 @@ export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
     datos: () => ({
       'Zonas en memoria': almacen.zonas,
       'Trozos a la vista': objeto.children.filter((g) => g.visible).length,
+      'Huecos sin tapar': huecos,
       'Por cargar': pendientes.length + encargados.size,
       'Generar un trozo': `${msTrozo.toFixed(0)} ms`,
     }),

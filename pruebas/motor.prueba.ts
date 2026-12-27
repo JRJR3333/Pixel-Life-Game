@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { copiaCercana, envolver, Estado, type Bloque } from '../src/comun/puerta.ts';
 import { Almacen } from '../src/motor/almacen.ts';
-import { CON_MARGEN, crearTablas, mallarLejos, mallarZona, nuevoRelieve, ZONA, type Caras } from '../src/motor/mallar.ts';
+import { CON_MARGEN, crearTablas, mallarLejos, mallarZona, muestrasDeCopas, nuevoRelieve, resumirCopas, ZONA, type Caras } from '../src/motor/mallar.ts';
 // @ts-expect-error herramienta sin tipos
 import { buscarFallos } from '../herramientas/limites.mjs';
 
@@ -72,6 +72,17 @@ test('lo lejano cubre el suelo entero, con agua y copas encima', () => {
   copas.alturas[17 + 17 * A] = 60;
   const conArbol = mallarLejos(suelo, copas, paso, tablas);
   assert.ok(superficie(conArbol.opaca) > superficie(llano.opaca) + paso * paso);
+});
+
+test('lo lejano conserva hasta el árbol más fino, con su altura', () => {
+  const paso = 16, f = muestrasDeCopas(paso), n = (A * f) ** 2;
+  const suelo = nuevoRelieve(), copas = nuevoRelieve(), llano = nuevoRelieve(n), lleno = nuevoRelieve(n);
+  for (const r of [suelo, llano, lleno]) { r.alturas.fill(50); r.bloques.fill(1); }
+  // Una sola muestra con árbol, lejos del centro de su celda.
+  lleno.alturas[5 * f + 7 * f * A * f] = 80;
+  resumirCopas(llano, lleno, f, paso, suelo, copas);
+  assert.equal(copas.alturas[5 + 7 * A], 80);
+  assert.equal(copas.alturas.filter((h) => h !== 50).length, 1);
 });
 
 test('el almacén da la vuelta al mundo y avisa de lo que falta', () => {

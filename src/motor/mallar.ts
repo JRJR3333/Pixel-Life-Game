@@ -132,9 +132,39 @@ export function mallarZona(cubos: Uint16Array, suelo: Int16Array, y0: number, t:
 
 /** Relieve de 34 × 34 columnas separadas `paso` cubos. */
 export interface Relieve { alturas: Int16Array; bloques: Uint16Array; agua: Int16Array }
-export const nuevoRelieve = (): Relieve => ({
-  alturas: new Int16Array(CAPA), bloques: new Uint16Array(CAPA), agua: new Int16Array(CAPA),
+export const nuevoRelieve = (n = CAPA): Relieve => ({
+  alturas: new Int16Array(n), bloques: new Uint16Array(n), agua: new Int16Array(n),
 });
+/** Cuántas muestras por lado se miran en cada celda para que ningún árbol caiga entre dos: una cada 4 cubos. */
+export const muestrasDeCopas = (paso: number): number => (paso < 8 ? 1 : paso / 4);
+
+/**
+ * Resume en `copas` lo visto con `f` muestras por lado de celda (`llano` sin árboles, `lleno` con ellos).
+ * Una celda lleva copa si los árboles ocupan un cuarto de ella o si contiene la punta de alguno, a la altura de la más alta.
+ */
+export function resumirCopas(llano: Relieve, lleno: Relieve, f: number, paso: number, suelo: Relieve, copas: Relieve): void {
+  const l = A * f, radio = Math.max(1, Math.round((6 * f) / paso));
+  const copaEn = (p: number) => (lleno.alturas[p] > llano.alturas[p] + 1 ? lleno.alturas[p] : 0);
+  const esPunta = (x: number, z: number, h: number) => {
+    for (let b = Math.max(0, z - radio); b <= Math.min(l - 1, z + radio); b++) {
+      for (let a = Math.max(0, x - radio); a <= Math.min(l - 1, x + radio); a++) if (copaEn(a + b * l) > h) return false;
+    }
+    return true;
+  };
+  for (let k = 0, c = 0; k < A; k++) for (let i = 0; i < A; i++, c++) {
+    let cuantas = 0, max = 0, bloque = 0, punta = false;
+    for (let b = k * f; b < (k + 1) * f; b++) for (let a = i * f; a < (i + 1) * f; a++) {
+      const h = copaEn(a + b * l);
+      if (!h) continue;
+      cuantas++;
+      if (h > max) { max = h; bloque = lleno.bloques[a + b * l]; }
+      punta ||= esPunta(a, b, h);
+    }
+    const hay = punta || cuantas * 4 >= f * f && cuantas > 0;
+    copas.alturas[c] = hay ? Math.max(max, suelo.alturas[c] + 2) : suelo.alturas[c];
+    copas.bloques[c] = hay ? bloque : suelo.bloques[c];
+  }
+}
 const alto = new Int16Array(CAPA), copaAlta = new Int16Array(CAPA), copaBaja = new Int16Array(CAPA);
 
 /** Lo lejano: una columna por celda, sin cuevas. Las copas de los árboles flotan sobre un tronco fino. */

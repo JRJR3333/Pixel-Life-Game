@@ -2,7 +2,7 @@
 import { aspectoDe } from '../arte/puerta.ts';
 import { MUNDO, type Generador } from '../comun/puerta.ts';
 import { BLOQUES, crearGenerador } from '../mundo/puerta.ts';
-import { CON_MARGEN, crearTablas, mallarLejos, mallarZona, nuevoRelieve, ZONA, type Caras } from './mallar.ts';
+import { CON_MARGEN, crearTablas, mallarLejos, mallarZona, muestrasDeCopas, nuevoRelieve, resumirCopas, ZONA, type Caras } from './mallar.ts';
 
 /** nivel 0: columna de zonas con todo el detalle; si trae zy, solo esa zona. nivel n: tesela lejana con celdas de 2^n cubos. */
 export interface Encargo { id: number; nivel: number; tx: number; tz: number; zy?: number }
@@ -13,6 +13,8 @@ export interface Entrega { id: number; ms: number; zonas?: ZonaHecha[]; suelo?: 
 export type AlObrero = { semilla: string } | Encargo;
 
 const cubos = new Uint16Array(CON_MARGEN ** 3), suelo = nuevoRelieve(), copas = nuevoRelieve();
+/** Para mirar los árboles lejanos con más detalle que el suelo. */
+let llano = nuevoRelieve(0), lleno = nuevoRelieve(0);
 const tablas = crearTablas(BLOQUES, aspectoDe);
 
 function sacarDatos(): Uint16Array | number {
@@ -35,7 +37,16 @@ function hacer(gen: Generador, e: Encargo): Entrega {
     x0 - paso + centro, z0 - paso + centro, paso, A, conArboles, r.alturas, r.bloques, r.agua);
   mirar(suelo, false);
   if (e.nivel > 0) {
-    mirar(copas, true);
+    const f = muestrasDeCopas(paso);
+    if (f === 1) mirar(copas, true);
+    else {
+      const n = (A * f) ** 2;
+      if (llano.alturas.length !== n) { llano = nuevoRelieve(n); lleno = nuevoRelieve(n); }
+      const fino = paso / f, desde = (v: number) => v - paso + (fino >> 1);
+      for (const [r, conArboles] of [[llano, false], [lleno, true]] as const)
+        gen.relieve(desde(x0), desde(z0), fino, A * f, conArboles, r.alturas, r.bloques, r.agua);
+      resumirCopas(llano, lleno, f, paso, suelo, copas);
+    }
     return { id: e.id, ...mallarLejos(suelo, copas, paso, tablas), ms: performance.now() - antes };
   }
   let desde = e.zy ?? 0, hasta = e.zy ?? 0;
