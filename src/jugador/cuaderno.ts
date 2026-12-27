@@ -10,6 +10,7 @@ const ESTILO = `
 .ju-receta{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid rgba(255,255,255,.14)}
 .ju-receta div{flex:1}.ju-receta small{display:block;font-weight:400;font-size:13px;color:#c3ccd3}
 .ju-dibujo{flex:none;width:32px;height:32px;image-rendering:pixelated;border-radius:4px}
+.ju-pie{position:sticky;bottom:0;box-shadow:0 0 0 16px #1b2126}
 .ju-boton:disabled{opacity:.45;cursor:default}
 `;
 
@@ -101,7 +102,8 @@ export class Cuaderno {
     this.pie('Seguir jugando');
   }
 
-  private pie(texto: string): void { boton(this.caja, 'ju-seguir', texto).addEventListener('click', this.cerrar); }
+  /** Se queda a la vista aunque la lista sea larga. */
+  private pie(texto: string): void { boton(this.caja, 'ju-seguir ju-pie', texto).addEventListener('click', this.cerrar); }
 
   destruir(): void { this.panel.remove(); this.estilo.remove(); }
 }
