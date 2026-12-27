@@ -1,8 +1,8 @@
 // Dibuja la pista: suelo sin fin, cajas en una sola orden de dibujo, cielo, niebla, luz y sombra.
 import {
   BufferAttribute, BufferGeometry, CanvasTexture, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh,
-  MeshBasicMaterial, MeshLambertMaterial, NearestFilter, LinearMipmapLinearFilter, PlaneGeometry, RepeatWrapping,
-  Scene, SRGBColorSpace,
+  MeshBasicMaterial, MeshLambertMaterial, type Texture, NearestFilter, LinearMipmapLinearFilter, PlaneGeometry, RepeatWrapping,
+  Scene, SRGBColorSpace, Vector3,
 } from 'three';
 import { CUBO, copiaCercana, type Punto } from '../comun/puerta.ts';
 import { LADO_MUNDO, type Ajustes } from './ajustes.ts';
@@ -11,6 +11,10 @@ import { cajas, rotulos, ORIGEN, SUELO } from './pista.ts';
 const CIELO = 0xa9d3ee;
 /** Metros que cubre una repetición de la textura: 4 × 4 cubos. */
 const DIBUJO = 4 * CUBO;
+/** Metros alrededor del jugador con sombras. */
+const RADIO_SOMBRA = 18;
+/** Del jugador hacia el sol. */
+const HACIA_SOL = new Vector3(14, 36, 20);
 
 /** Textura provisional: 4 × 4 cubos con el borde marcado, para que se vea el tamaño de cada uno. */
 function texturaCubos(): CanvasTexture {
@@ -95,6 +99,8 @@ function mallaRotulo(texto: string): Mesh {
 
 export interface Escena {
   escena: Scene;
+  /** Todas las texturas, para subirlas antes de empezar. */
+  texturas: Texture[];
   /** Coloca el suelo, la pista y la luz alrededor del jugador. */
   seguir(p: Punto): void;
 }
@@ -128,8 +134,8 @@ export function crearEscena(ajustes: Ajustes): Escena {
     sol.castShadow = true;
     sol.shadow.mapSize.setScalar(ajustes.sombras);
     const c = sol.shadow.camera;
-    c.left = c.bottom = -18;
-    c.right = c.top = 18;
+    c.left = c.bottom = -RADIO_SOMBRA;
+    c.right = c.top = RADIO_SOMBRA;
     c.near = 1;
     c.far = 80;
     sol.shadow.normalBias = 0.03;
@@ -137,15 +143,31 @@ export function crearEscena(ajustes: Ajustes): Escena {
   escena.add(sol, sol.target);
 
   const lado = LADO_MUNDO * CUBO, origen = ORIGEN * CUBO, altura = SUELO * CUBO;
+  // La sombra se mueve por puntos enteros de su mapa: así el borde no tiembla al andar.
+  const punto = ajustes.sombras ? (2 * RADIO_SOMBRA) / ajustes.sombras : 1;
+  const delante = HACIA_SOL.clone().normalize();
+  const derecha = new Vector3(0, 1, 0).cross(delante).normalize();
+  const arriba = delante.clone().cross(derecha);
+  const centro = new Vector3();
+
+  const texturas: Texture[] = [];
+  escena.traverse((o) => {
+    if (o instanceof Mesh && o.material.map && !texturas.includes(o.material.map)) texturas.push(o.material.map);
+  });
+
   return {
     escena,
+    texturas,
     seguir(p) {
-      // De metro en metro, para que ni la textura del suelo ni la sombra bailen al andar.
-      const x = Math.round(p.x), z = Math.round(p.z), y = Math.round(p.y);
-      suelo.position.set(x, altura, z);
+      // El suelo, de metro en metro: es lo que mide su dibujo, así que no se nota.
+      suelo.position.set(Math.round(p.x), altura, Math.round(p.z));
       pista.position.set(copiaCercana(origen, p.x, lado), altura, copiaCercana(origen, p.z, lado));
-      sol.target.position.set(x, y, z);
-      sol.position.set(x + 14, y + 36, z + 20);
+      centro.set(p.x, p.y, p.z);
+      const d = centro.dot(derecha), a = centro.dot(arriba);
+      centro.addScaledVector(derecha, Math.round(d / punto) * punto - d);
+      centro.addScaledVector(arriba, Math.round(a / punto) * punto - a);
+      sol.target.position.copy(centro);
+      sol.position.copy(centro).add(HACIA_SOL);
     },
   };
 }
