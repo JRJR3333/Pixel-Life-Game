@@ -9,12 +9,12 @@ import { crearHistoria, UTILES } from './puerta.ts';
 import { RECETAS, revisarUtiles } from './utiles.ts';
 
 const IDS = Object.keys(DESCUBRIMIENTOS), en = { x: 1, y: 2, z: 3 };
-interface Aviso { tipo: string; poblado: number; id: string }
+interface Aviso { tipo: string; poblado: number; id: string; texto: string }
 /** Un mundo de mentira con lo justo: reloj, sucesos y alguien que mira. */
 function nueva({ semilla = 'prueba', guardado = null as unknown, testigo = (): number | null => 0, dia = 0 } = {}) {
   const avisos: Aviso[] = [], sucesos = crearSucesos(), reloj = { dia, segundos: 0, hora: 0, luz: 0 };
-  sucesos.escuchar('descubierto', ({ poblado, id }) => { avisos.push({ tipo: 'descubierto', poblado, id }); });
-  sucesos.escuchar('ayuda', ({ poblado, id }) => { avisos.push({ tipo: 'ayuda', poblado, id }); });
+  sucesos.escuchar('descubierto', (s) => { avisos.push({ tipo: 'descubierto', ...s }); });
+  sucesos.escuchar('ayuda', (s) => { avisos.push({ tipo: 'ayuda', ...s }); });
   const h = crearHistoria({ semilla, reloj, sucesos, vida: { testigo } as unknown as Vida } as unknown as Entorno, guardado);
   return {
     h, avisos,
@@ -84,7 +84,7 @@ test('se descubre todo, en orden, y al final empieza la era siguiente', () => {
   assert.equal(p.h.topePersonas(0), 15);
   for (let d = 1; d <= 100; d++) p.hasta(d);
   for (const n of [0, 1]) {
-    const orden = p.avisos.filter((a) => a.poblado === n).map((a) => a.id);
+    const orden = Object.entries((p.h.guardar!() as { poblados: { sabe: Record<string, number> }[] }).poblados[n].sabe).sort((a, b) => a[1] - b[1]).map(([id]) => id);
     assert.deepEqual([...orden].sort(), [...IDS].sort());
     for (const id of orden) for (const x of DESCUBRIMIENTOS[id].necesita) assert.ok(orden.indexOf(x) < orden.indexOf(id));
     assert.equal(p.h.topePersonas(n), 30);
@@ -101,7 +101,7 @@ test('solo se tira al cambiar de día, y muchos días de golpe dan lo mismo que 
   for (let d = 1; d <= 12; d++) { a.hasta(d); a.hasta(d); }
   b.hasta(12);
   assert.equal(a.texto(), b.texto());
-  assert.deepEqual(a.avisos, b.avisos);
+  assert.equal(b.avisos.length, 1); // un solo letrero
 });
 
 /** Una semilla en la que al poblado 0 no le sale el fuego el primer día si la probabilidad no pasa de `hasta`, pero sí con más. */
@@ -175,6 +175,41 @@ test('un guardado estropeado no para el juego, y un descubrimiento desconocido s
   assert.match(p.texto(), /teletransporte/);
   assert.throws(() => p.h.conoce(0, 'teletransporte'), /teletransporte/);
   assert.throws(() => p.h.mejoras(2), /poblado 2/);
+});
+
+test('trucos: descubrir lo siguiente, todo, olvidar y abrir las recetas', () => {
+  const p = nueva(), usar = (id: string, opcion?: string) => p.h.trucos!().find((t) => t.id === id)!.usar(opcion);
+  assert.equal(usar('descubrir', '1'), 'Fuego');
+  assert.deepEqual([p.h.conoce(0, 'fuego'), p.h.conoce(1, 'fuego')], [false, true]);
+  assert.deepEqual(p.avisos, [{ tipo: 'descubierto', poblado: 1, id: 'fuego', texto: 'Poblado 2: Han descubierto el fuego.' }]);
+  assert.ok(p.h.recetas.some((r) => r.id === 'cuenco'));
+
+  usar('descubrir_todo');
+  assert.equal(p.avisos.length, 2);
+  for (const n of [0, 1]) assert.equal(p.h.avance(n).sabe.length, IDS.length);
+  assert.match(p.avisos[1].texto, /^Poblado 1: 8 descubrimientos; el último, cultivo\. Poblado 2: 7 descubrimientos; el último, cultivo\.$/);
+  assert.match(String(usar('descubrir', '0')), /nada por descubrir/);
+  assert.match(String(usar('descubrir_todo')), /nada por descubrir/);
+  assert.equal(p.avisos.length, 2);
+
+  p.hasta(30);
+  usar('olvidar');
+  assert.equal(p.texto(), nueva().texto());
+  assert.equal(p.h.recetas.length, nueva().h.recetas.length);
+  // Vuelve a costar lo mismo que en una partida nueva, aunque hayan pasado muchos días.
+  const otra = nueva();
+  p.hasta(33);
+  otra.hasta(3);
+  assert.equal(p.texto(), otra.texto());
+
+  const q = nueva(), antes = q.texto(), t = q.h.trucos!().find((x) => x.id === 'recetas')!;
+  t.usar();
+  assert.equal(t.elegida!(), 'si');
+  assert.equal(q.h.recetas.length, RECETAS.length);
+  assert.equal(q.texto(), antes);
+  t.usar();
+  assert.equal(t.elegida!(), 'no');
+  assert.ok(q.h.recetas.length < RECETAS.length);
 });
 
 test('el ritmo es el aceptado: unas 3,4 h sin ayuda y 2,4 h con ella', (t) => {
