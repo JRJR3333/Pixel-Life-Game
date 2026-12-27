@@ -4,13 +4,13 @@ import type { Ajustes } from './ajustes.ts';
 import { coloresDeBloques } from './colores.ts';
 import { FICHA_MAPA, leerFicha } from './fichas.ts';
 import { CELDAS, Descubierto, pintarPieza, type Colores, type PedirRelieve } from './mapa.ts';
+import { Recuerdo } from './recuerdo.ts';
 import { boton, nodo } from './tactil.ts';
 
 const PIEZA = 64; // puntos de lado de cada trozo que se pide
 const PASO_PEQUEÑO = 4; // cubos por punto: 1 m
 const PASO_GRANDE = MUNDO.lado / CELDAS; // un punto por celda de lo descubierto
 const MAX_PIEZAS = 24; // del mapa pequeño, en memoria
-const CLAVE = 'juego.jugador.mapa.';
 
 export class Minimapa {
   readonly panel: HTMLElement;
@@ -27,7 +27,7 @@ export class Minimapa {
   private readonly piezas = new Map<number, HTMLCanvasElement | null>(); // null: pedida
   private readonly mundo = new Map<number, HTMLCanvasElement | null>();
   private readonly descubierto = new Descubierto();
-  private readonly clave: string;
+  private readonly recuerdo: Recuerdo;
   private sinGuardar = false;
   private cambio = true;
   private ultimo = -Infinity;
@@ -39,9 +39,8 @@ export class Minimapa {
     hace: { abrir(): void; cerrar(): void; cambio(): void }) {
     this.pedir = pedir; this.ajustes = ajustes;
     this.colores = coloresDeBloques();
-    // Provisional: hasta que haya partidas guardadas, cada mundo se reconoce por dónde se nace.
-    this.clave = `${CLAVE}${Math.floor(nacimiento.x / CUBO)}.${Math.floor(nacimiento.z / CUBO)}`;
-    try { this.descubierto.deTexto(localStorage.getItem(this.clave) ?? ''); } catch { /* sin memoria del navegador */ }
+    this.recuerdo = new Recuerdo('mapa', nacimiento);
+    this.descubierto.deTexto(this.recuerdo.leer());
 
     this.boton = boton(arriba, 'ju-mapa', '');
     this.boton.setAttribute('aria-label', 'Abrir el mapa');
@@ -98,7 +97,7 @@ export class Minimapa {
   guardar(): void {
     if (!this.sinGuardar) return;
     this.sinGuardar = false;
-    try { localStorage.setItem(this.clave, this.descubierto.aTexto()); } catch { /* no se puede guardar */ }
+    this.recuerdo.guardar(this.descubierto.aTexto());
   }
 
   /** Devuelve la pieza si ya está; si no, la pide una sola vez. */

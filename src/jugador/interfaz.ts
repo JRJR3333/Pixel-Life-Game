@@ -38,7 +38,8 @@ const ESTILO = `
 .ju-bloque{position:absolute;inset:7px 7px 11px;border-radius:2px;box-shadow:inset 0 -5px rgba(0,0,0,.22)}
 .ju-cantidad{position:absolute;right:3px;bottom:1px;font-size:12px;text-shadow:0 0 2px #000,0 0 2px #000,0 1px 2px #000}
 .ju-barra-aviso{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);margin:0;padding:6px 12px;border-radius:8px;background:rgba(20,24,28,.75);white-space:nowrap}
-@media(max-width:700px){.ju-barra{bottom:calc(220px + env(safe-area-inset-bottom))}.ju-boton.ju-hueco{width:36px}}
+@media(max-width:700px){.ju-barra{left:calc(50% - 20px)}.ju-boton.ju-hueco{width:32px}}
+@media(max-aspect-ratio:1){.ju-barra{left:50%;bottom:calc(220px + env(safe-area-inset-bottom))}.ju-boton.ju-hueco{width:36px}}
 .ju-panel{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(12,16,20,.6);pointer-events:auto}
 .ju-caja{width:min(400px,92%);max-height:94%;overflow:auto;padding:20px;border-radius:16px;background:#1b2126;display:grid;gap:12px;touch-action:pan-y}
 .ju-caja h2{margin:0;font-size:20px}
