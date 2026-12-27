@@ -51,6 +51,8 @@ export interface MapaSucesos {
   efecto: { cual: string; en?: Punto };
   /** Partículas de Arte: `gas`, `humo`, `chispas`, `salpicadura`. Los trozos de un bloque roto los pone Motor. */
   particulas: { tipo: string; en: Punto; cuantas: number };
+  /** Lleva al jugador a otro sitio, con los pies ahí, aunque no haya cargado. Solo para los trucos; lo atiende Jugador. */
+  llevar: { en: Punto };
   /** Frase corta para enseñar al jugador. */
   aviso: { texto: string };
 }
