@@ -1,5 +1,5 @@
-// AJUSTES DEL TERRENO, en cubos salvo que se diga otra cosa: 4 cubos = 1 metro.
-// Cambiar cualquiera cambia los mundos de todas las semillas: hay que subir VERSION_GENERADOR.
+// AJUSTES DEL MUNDO, en cubos salvo que se diga otra cosa: 4 cubos = 1 metro.
+// Los de arriba son del terreno. Cambiar cualquiera cambia los mundos de todas las semillas: hay que subir VERSION_GENERADOR.
 
 export const VERSION_GENERADOR = 1;
 
@@ -48,3 +48,48 @@ export const ARBOLES = {
   /** Altura sobre el agua desde la que salen pinos, y a la que se acaban los árboles. */
   pinos: 85, limite: 215,
 };
+
+// --- Reglas de la materia. Estos se pueden cambiar cuando se quiera: no tocan el terreno.
+
+export const PASO = 0.1; // segundos entre dos pasos de las reglas
+
+export const CAIDAS = { maximo: 300, porPaso: 2 };
+
+export const LIQUIDOS = {
+  /** Cubos que se revisan como mucho en cada paso, entre agua y lava. */
+  porPaso: 200,
+  /** Pasos entre dos avances. */
+  agua: 2, lava: 8,
+};
+
+export const FUEGO = {
+  /** Saltos en los que el contagio baja hasta cero. */
+  saltos: 24,
+  /** Cubos por incendio: el contagio baja a medida que se acerca, y a la vez no arden más. */
+  maximo: 400,
+  /** Segundos que arde un cubo: un mínimo y lo que se suma al azar. */
+  dura: 3, masAzar: 3,
+  /** Humo por segundo y cubo que arde, y cubos que lo echan como mucho en cada paso. */
+  humo: 0.3, conHumo: 4,
+};
+
+export const ARBOL = {
+  /** Madera seguida que se mira como mucho; si hay más, no cae. */
+  madera: 800,
+  hojas: 8000,
+  /** Cubos que desaparecen por paso al derrumbarse. */
+  porPaso: 120,
+};
+
+/** Hielo y hierba que rebrota: columnas al azar que se miran por segundo, y a qué distancia de los pies. */
+export const LENTO = { columnas: 100, lejos: 40, alto: 14, brota: 0.08 };
+
+export const TEMPERATURA = {
+  /** Grados al nivel del agua, cubos que hay que subir para perder uno, y lo que baja de noche. */
+  base: 15, cubosPorGrado: 16, noche: 5,
+  /** Hasta dónde llega el calor de un cubo. */
+  alcance: 8,
+};
+
+/** Cada racha dura `cada` segundos y en ella llueve o no, con esa probabilidad. La lluvia frena el fuego. */
+export const CLIMA = { cada: 300, lluvia: 0.25, enfria: 3, frenaFuego: 0.8 };
