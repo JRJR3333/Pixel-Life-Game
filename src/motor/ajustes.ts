@@ -3,6 +3,8 @@
 export interface Ajustes {
   /** Tope de puntos de pantalla por punto de dibujo: más es más nítido y más caro. */
   nitidezMaxima: number;
+  /** Hasta dónde puede bajar sola si el aparato no llega. */
+  nitidezMinima: number;
   /** Puntos de lado del mapa de sombras; 0 las quita. */
   sombras: number;
   /** Metros a los que la niebla empieza y tapa del todo. */
@@ -11,7 +13,7 @@ export interface Ajustes {
   pasoMaximo: number;
 }
 
-const ORDENADOR: Ajustes = { nitidezMaxima: 2, sombras: 2048, niebla: [60, 140], pasoMaximo: 0.1 };
+const ORDENADOR: Ajustes = { nitidezMaxima: 2, nitidezMinima: 1, sombras: 2048, niebla: [60, 140], pasoMaximo: 0.1 };
 const MOVIL: Ajustes = { ...ORDENADOR, nitidezMaxima: 1.5, sombras: 1024, niebla: [40, 100] };
 
 export const elegirAjustes = (tactil: boolean): Ajustes => (tactil ? MOVIL : ORDENADOR);
