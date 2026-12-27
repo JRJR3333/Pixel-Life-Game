@@ -101,6 +101,24 @@ export interface Entorno {
   readonly materia: Materia | null;
   readonly vida: Vida | null;
   readonly historia: Historia | null;
+  /** Los ajustes de desarrollador de todas las partes, para el panel de Jugador. Falta en la versión para jugar. */
+  trucos?(): readonly Truco[];
+}
+
+/**
+ * Un ajuste de desarrollador, para probar. El panel no sabe qué hace cada uno: enseña un botón por opción,
+ * o uno solo con el nombre si no hay opciones. Añadir uno es añadir una ficha en su área.
+ */
+export interface Truco {
+  id: string;
+  /** Título bajo el que sale: `Tiempo`, `Lugar`, `Clima`, `Jugador`, `Animales`, `Poblados`. */
+  grupo: string;
+  nombre: string;
+  opciones?: readonly { id: string; nombre: string }[];
+  /** La opción puesta ahora, para los que se quedan elegidos; `si` o `no` en los que solo se encienden y apagan. */
+  elegida?(): string;
+  /** `opcion`: id de la elegida. Si devuelve un texto, el panel lo enseña. Puede llamarse en pausa. */
+  usar(opcion?: string): string | void;
 }
 
 /**
@@ -115,6 +133,8 @@ export interface Parte {
   /** Datos sencillos, que se puedan pasar a JSON. Se llama cada pocos segundos y al ocultar la página. */
   guardar?(): unknown;
   datos?(): Datos;
+  /** Sus ajustes de desarrollador. Se pregunta cada vez que se abre el panel. */
+  trucos?(): readonly Truco[];
 }
 
 // --- Mundo (2): materia y clima. crearMateria(entorno, guardado): Materia ---

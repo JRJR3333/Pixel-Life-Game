@@ -67,3 +67,21 @@ test('una luz nueva espera a que se apague la que ocupa su sitio', () => {
   for (let i = 0; i < 20; i++) luces.actualizar(0.1);
   assert.deepEqual([luz.position.x, luz.intensity > 3], [9, true]);
 });
+
+test('los trucos del tiempo solo van hacia delante, y los de las partes salen en la misma lista', () => {
+  const materia = () => ({ clima: { lluvia: 0, temperaturaEn: () => 15 }, encender: () => false, avanzar() {}, trucos: () => [{ id: 'x', grupo: 'Clima', nombre: 'X', usar() {} }] }) as Materia;
+  assert.equal(crearVivo(base, { materia }, {}).entorno.trucos, undefined);
+  const v = crearVivo(base, { materia }, {}, true), { reloj } = v.entorno;
+  const usar = (id: string, opcion: string) => { const t = v.entorno.trucos!().find((x) => x.id === id)!; t.usar(opcion); return t; };
+  assert.equal(v.entorno.trucos!().at(-1)!.id, 'x');
+  usar('hora', 'amanecer');
+  assert.deepEqual([Math.abs(reloj.hora - 0.27) < 1e-6, reloj.dia], [true, 1]);
+  usar('hora', 'medianoche');
+  assert.deepEqual([reloj.dia, reloj.luz], [2, 0]);
+  usar('saltar', 'cinco');
+  assert.equal(reloj.dia, 7);
+  assert.equal(usar('ritmo', '60').elegida!(), '60');
+  const antes = reloj.segundos;
+  v.avanzar(1);
+  assert.equal(Math.round(reloj.segundos - antes), 60);
+});
