@@ -29,3 +29,52 @@ export const envolver = (valor: number, lado: number): number => ((valor % lado)
 /** Copia de `valor` más cercana a `cerca` en un mundo que da la vuelta cada `lado`. */
 export const copiaCercana = (valor: number, cerca: number, lado: number): number =>
   valor + Math.round((cerca - valor) / lado) * lado;
+
+// --- Terreno: acuerdo entre Mundo (2), Arte (6) y Motor (1) ---
+
+/** Tamaño del mundo de prueba, en cubos. El lado es potencia de 2 y el mundo da la vuelta en x y en z. */
+export const MUNDO = { lado: 8192, alto: 768, mar: 200 } as const;
+
+/** Lo que las reglas y el dibujo necesitan de un bloque. Su número es el puesto en la lista; el 0 es el aire. */
+export interface Bloque {
+  /** Estable para siempre: es lo que se guardará en la partida. */
+  id: string;
+  estado: Estado;
+  /** Ficha de aspecto, en Arte. */
+  aspecto: string;
+}
+
+/**
+ * Terreno sacado de la semilla. Lo hace Mundo y lo llama Motor desde un hilo aparte, así que no puede usar la página.
+ * El resultado depende solo de la semilla y de las coordenadas, nunca del orden de las llamadas.
+ * x, z pueden salirse del mundo: quien genera les da la vuelta.
+ */
+export interface Generador {
+  /**
+   * Rellena un dado de `lado` cubos con números de bloque, con esquina en (x0, y0, z0).
+   * Índice: x + lado * (z + lado * y). Por debajo de y = 0, sólido; por encima del alto, aire.
+   */
+  rellenar(x0: number, y0: number, z0: number, lado: number, salida: Uint16Array): void;
+  /**
+   * El terreno visto desde arriba: `lado` × `lado` columnas separadas `paso` cubos. Índice: i + lado * k.
+   * alturas: primer cubo libre sobre el suelo, o sobre la copa si `conArboles`. bloques: el de esa superficie.
+   * agua: primer cubo libre sobre el agua, o 0 si la columna no tiene.
+   */
+  relieve(x0: number, z0: number, paso: number, lado: number, conArboles: boolean,
+    alturas: Int16Array, bloques: Uint16Array, agua: Int16Array): void;
+  /** Cubo donde se ponen los pies al empezar: llano, seco y despejado. */
+  nacimiento(): Punto;
+}
+
+/** Puntos de lado de una textura. Cubre 4 × 4 cubos y se coloca con las coordenadas del mundo. */
+export const TEXTURA = 32;
+
+/** Cómo se ve un bloque. Los nombres son de texturas de Arte. */
+export interface Aspecto { arriba: string; lados: string; abajo: string }
+
+/** Lo que Arte da a Motor. */
+export interface Arte {
+  aspectos: Record<string, Aspecto>;
+  /** TEXTURA × TEXTURA × 4 números (rojo, verde, azul, opacidad), empezando por la fila de arriba. */
+  texturas: Record<string, Uint8Array>;
+}
