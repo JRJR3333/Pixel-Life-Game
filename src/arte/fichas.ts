@@ -7,7 +7,7 @@ export interface Dibujo {
   trazo: Trazo;
   /** De oscuro a claro. Pocos y con las sombras frías: es lo que da un aspecto propio. */
   tonos: number[];
-  /** Hierba que cuelga por el lado de cada cubo y deja ver algo de tierra: las laderas se ven verdes, no a rayas. */
+  /** Hierba que cuelga por el lado de cada cubo y solo deja ver calvas de tierra: las laderas se ven verdes, no a rayas. */
   flecos?: number[];
 }
 
@@ -49,7 +49,7 @@ export const DIBUJOS: Record<string, Dibujo> = {
   hojas_pino: { trazo: 'follaje', tonos: [0x1b2f48, 0x264859, 0x356468, 0x548a7c] },
   tronco_pino: { trazo: 'corteza', tonos: [0x4a2a35, 0x74423f, 0x9a5c49, 0xbd7d57] },
   tronco_pino_corte: { trazo: 'anillos', tonos: [0x9a5c49, 0xc18a5f, 0xdba972, 0xeec78c] },
-  agua: { trazo: 'agua', tonos: [0x1f6680, 0x2b8295, 0x3f9ea6, 0x83cdc2] },
+  agua: { trazo: 'agua', tonos: [0x26758b, 0x2b8295, 0x3a94a0, 0x62b3b3] },
   lava: { trazo: 'brasas', tonos: [0x7a1f3d, 0xd6433b, 0xf98a3c, 0xffdc73] },
 };
 

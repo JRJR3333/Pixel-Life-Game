@@ -35,7 +35,7 @@ test('las capas salen siempre iguales, opacas y solo con los tonos de su ficha',
   });
 });
 
-test('el lado de la hierba es verde por arriba y deja ver tierra por abajo', () => {
+test('el lado de la hierba es verde y la tierra solo asoma en calvas', () => {
   const lado = aspectoDe('hierba').lados, { flecos, tonos } = DIBUJOS.hierba_lado;
   for (let cubo = 0; cubo < 4; cubo++) {
     let tierra = 0;
@@ -43,7 +43,7 @@ test('el lado de la hierba es verde por arriba y deja ver tierra por abajo', () 
       assert.ok(flecos!.includes(color(lado, x, cubo * 8 + 7)));
       if (tonos.includes(color(lado, x, cubo * 8))) tierra++;
     }
-    assert.ok(tierra > PUNTOS / 4);
+    assert.ok(tierra > 0 && tierra < PUNTOS / 4);
   }
 });
 

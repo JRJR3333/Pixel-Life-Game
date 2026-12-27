@@ -137,9 +137,9 @@ const TRAZOS: Record<Trazo, (azar: () => number) => Lamina> = {
   },
   agua(azar) {
     const l = new Lamina(1);
-    repartir(3, azar, (x, y) => l.mancha(x, y, 5, 1.5, 0));
-    repartir(4, azar, (x, y) => { const n = 3 + azar() * 5; for (let i = 0; i < n; i++) l.poner(x + i, y + (i > n / 2 ? 1 : 0), 2); });
-    repartir(2, azar, (x, y) => { for (let i = 0; i < 4; i++) l.poner(x + i, y, 3); });
+    repartir(3, azar, (x, y) => l.mancha(x, y, 3, 1.5, 0));
+    repartir(4, azar, (x, y) => { const n = 2 + azar() * 3; for (let i = 0; i < n; i++) l.poner(x + i, y, 2); });
+    repartir(2, azar, (x, y) => { l.poner(x, y, 3); l.poner(x + 1, y, 3); });
     return l;
   },
   brasas(azar) {
@@ -161,10 +161,16 @@ export function pintar(nombre: string, d: Dibujo, salida: Uint8Array, inicio: nu
   };
   tonos.forEach((t, i) => poner(i, d.tonos[t]));
   if (!d.flecos) return;
-  for (let fila = 0; fila < CUBOS_POR_DIBUJO; fila++)
+  const { flecos } = d;
+  for (let fila = 0; fila < CUBOS_POR_DIBUJO; fila++) {
+    const techo = (fila + 1) * P - 1, briznas = Array.from({ length: PUNTOS }, () => azar());
+    // La tierra asoma en calvas sueltas, no en una franja: así los escalones no hacen rayas.
+    const calva = Math.floor(azar() * PUNTOS), ancho = 3 + Math.floor(azar() * 3);
     for (let x = 0; x < PUNTOS; x++) {
-      const largo = P - 3 + Math.floor(azar() * 3), techo = (fila + 1) * P - 1, claro = azar() < 0.25;
-      for (let k = 0; k < largo; k++) poner(x + PUNTOS * (techo - k), d.flecos[k === 0 || (claro && k < 4) ? 3 : k > largo - 3 ? 1 : 2]);
-      poner(x + PUNTOS * (techo - largo), d.tonos[0]); // sombra bajo la hierba
+      const dentro = vuelta(x - calva), largo = dentro < ancho ? P - (dentro === 0 || dentro === ancho - 1 ? 1 : 3) : P;
+      const puntaOscura = briznas[x] < 0.45 ? 2 : 1;
+      for (let k = 0; k < largo; k++)
+        poner(x + PUNTOS * (techo - k), flecos[briznas[x] > 0.8 && k < 4 ? 3 : k >= largo - puntaOscura ? 1 : 2]);
     }
+  }
 }
