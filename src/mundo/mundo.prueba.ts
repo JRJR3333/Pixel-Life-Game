@@ -5,6 +5,7 @@ import { Estado, MUNDO } from '../comun/puerta.ts';
 import { LAGOS, POBLADOS } from './ajustes.ts';
 import { componer } from './fichas.ts';
 import { GeneradorTerreno } from './generador.ts';
+import { SITIOS } from './sitios.ts';
 import { BLOQUES, crearGenerador, llanosDe } from './puerta.ts';
 
 const { lado: LADO, alto: ALTO, mar: MAR } = MUNDO;
@@ -135,4 +136,17 @@ test('en 100 semillas hay dos llanos separados y secos, sitio donde nacer, monta
     if (todo.agua.some((h) => h > MAR + LAGOS.alturaMinima - 40)) conLagos++;
   }
   assert.ok(conLagos > 80, `solo ${conLagos} mundos con lagos de montaña`);
+});
+
+test('sitios para visitar: están todos, secos y con sitio para estar de pie', () => {
+  for (const semilla of ['pixel-life', 'juan', 'a']) {
+    const g = new GeneradorTerreno(semilla), casa = g.nacimiento();
+    for (const [id, { buscar }] of Object.entries(SITIOS)) {
+      const p = buscar(g, casa.x, casa.z);
+      assert.ok(p, `${semilla}: no hay ${id}`);
+      const c = dado(g, p.x, p.y - 1, p.z, 8);
+      assert.equal(estado(c[0]), Estado.solido, `${semilla} ${id}`);
+      for (let y = 1; y < 8; y++) assert.equal(c[64 * y], 0, `${semilla} ${id}`);
+    }
+  }
 });

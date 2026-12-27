@@ -26,14 +26,14 @@ function mundo(guardado: unknown = null, cambiados = new Map<string, number>(), 
   };
   const reloj = { segundos: 0, dia: 0, hora: 0.5, luz: 1 }, jugador = { x: 25, y: suelo * CUBO, z: 25 };
   const entorno: Entorno = {
-    semilla: 'prueba', reloj, sucesos, jugador, estadoEn: (x, y, z) => BLOQUES[bloqueEn(x, y, z)].estado, sueloEn: () => suelo,
+    semilla: 'prueba', reloj, sucesos, jugador, estadoEn: (x, y, z) => BLOQUES[bloqueEn(x, y, z)].estado, sueloEn: (x, z) => { let y = suelo; while (BLOQUES[bloqueEn(x, y, z)].estado === 1) y++; return y; },
     cubos: { bloqueEn, poner, ponerVarios: (c) => { entregas++; for (const { x, y, z, bloque } of c) poner(x, y, z, bloque); } },
     materia: null, vida: null, historia: null,
   };
   let tirada = 0;
   const materia = crearMateria(entorno, guardado, () => azar(tirada++, dados, 9) / 4294967296);
   return {
-    materia, reloj, jugador, caidos, cambiados,
+    materia, sucesos, reloj, jugador, caidos, cambiados,
     pon: (x: number, y: number, z: number, id: string) => poner(x, y, z, num(id)),
     es: (x: number, y: number, z: number) => BLOQUES[bloqueEn(x, y, z)].id,
     pasar: (segundos: number) => { for (let i = 0; i < segundos * 10; i++) materia.avanzar(0.1001); },
@@ -274,4 +274,73 @@ test('llueve a ratos, igual para la misma semilla y nunca al empezar', () => {
   for (let t = 0; t < DIA * 50; t += 50) { const v = lluviaEn(t, 'juan'); assert.ok(v >= 0 && v <= 1); lluvia += v / (DIA * 50 / 50); }
   assert.ok(lluvia > 0.1 && lluvia < 0.45, `${lluvia}`);
   for (let t = 0; t < 300; t += 10) assert.equal(lluviaEn(t, 'juan'), 0);
+});
+
+const usar = (m: ReturnType<typeof mundo>, id: string, opcion?: string) => m.materia.trucos!().find((t) => t.id === id)!.usar(opcion);
+
+test('trucos del clima: mandan sobre lo automático, hielan, funden y no se guardan', () => {
+  const m = mundo(), aqui = { x: 25, y: (S + 1) * CUBO, z: 25 }, { clima } = m.materia, normal = clima.temperaturaEn(aqui);
+  usar(m, 'clima', 'tormenta');
+  assert.equal(clima.lluvia, 1);
+  usar(m, 'clima', 'no_existe');
+  assert.equal(m.materia.trucos!()[0].elegida!(), 'tormenta');
+  usar(m, 'clima', 'automatico');
+  assert.equal(clima.lluvia, 0);
+  usar(m, 'temperatura', 'helada');
+  assert.ok(clima.temperaturaEn(aqui) <= 0);
+  for (let x = 90; x < 110; x++) for (let z = 90; z < 110; z++) m.cambiados.set(`${x},${S - 1},${z}`, num('agua'));
+  m.pasar(400);
+  assert.ok(m.cuenta(/^hielo$/) > 200);
+  usar(m, 'temperatura', 'calor');
+  assert.ok(clima.temperaturaEn(aqui) >= 40);
+  m.pasar(1000);
+  assert.ok(m.cuenta(/^hielo$/) < 20);
+  usar(m, 'temperatura', 'normal');
+  assert.equal(clima.temperaturaEn(aqui), normal);
+  assert.doesNotMatch(JSON.stringify(m.materia.guardar!()), /helada|tormenta|automatico/);
+});
+
+test('trucos del mundo: ponen cada cosa delante, y se puede apagar y secar', () => {
+  const m = mundo();
+  usar(m, 'poner_delante', 'arena');
+  assert.equal(m.es(100, S + 8, 84), 'arena');
+  m.pasar(3);
+  assert.equal(m.es(100, S, 84), 'arena');
+  // Andar hacia +x cambia lo que es «delante».
+  for (let i = 0; i < 10; i++) { m.jugador.x += 0.2; m.pasar(0.1); }
+  usar(m, 'poner_delante', 'agua');
+  assert.equal(m.es(Math.floor(m.jugador.x / CUBO) + 16, S, 100), 'agua');
+  m.pasar(5);
+  assert.ok(m.cuenta(/^agua/) > 100);
+  usar(m, 'quitar_fuentes');
+  m.pasar(30);
+  assert.equal(m.cuenta(/^agua/), 0);
+  usar(m, 'poner_delante', 'fuego');
+  assert.ok(m.cuenta(/^fuego$/) > 0);
+  usar(m, 'apagar_fuegos');
+  assert.equal(m.cuenta(/^fuego$/), 0);
+  m.pasar(5);
+  assert.equal(m.cuenta(/^fuego$/), 0);
+});
+
+test('truco «Ir a»: pide llevar al jugador, en metros', () => {
+  const m = mundo(), viajes: MapaSucesos['llevar'][] = [];
+  m.sucesos.escuchar('llevar', (v) => viajes.push(v));
+  assert.equal(usar(m, 'ir_a', 'rio'), undefined);
+  assert.equal(viajes.length, 1);
+  assert.ok(viajes[0].en.x < L * CUBO && viajes[0].en.y >= MAR * CUBO && viajes[0].en.y < (MAR + 10) * CUBO);
+});
+
+test('con el día muy deprisa o veinte días de golpe, las reglas no se disparan', () => {
+  const m = mundo();
+  for (let x = 90; x < 110; x++) for (let z = 90; z < 110; z++) m.cambiados.set(`${x},${S - 1},${z}`, num('agua'));
+  const antes = m.entregas;
+  for (let i = 0; i < 100; i++) {
+    m.reloj.segundos += 6; m.reloj.luz = i % 20 < 10 ? 1 : 0;
+    m.materia.avanzar(0.1001);
+    assert.ok(m.materia.clima.lluvia >= 0 && m.materia.clima.lluvia <= 1);
+  }
+  m.reloj.segundos += DIA * 20;
+  m.materia.avanzar(0.1001);
+  assert.ok(m.entregas - antes <= 101);
 });

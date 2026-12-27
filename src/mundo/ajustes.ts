@@ -97,3 +97,6 @@ export const TEMPERATURA = {
 
 /** Cada racha dura `cada` segundos y en ella llueve o no, con esa probabilidad. La lluvia frena el fuego. */
 export const CLIMA = { cada: 300, lluvia: 0.25, enfria: 3, frenaFuego: 0.8 };
+
+/** Ajustes de desarrollador. Lluvia de 0 a 1; grados que se imponen al aire, como mucho o como poco. */
+export const TRUCOS = { lluvia: { despejado: 0, lluvia: 0.6, tormenta: 1 }, helada: -8, calor: 40, delante: 16 };

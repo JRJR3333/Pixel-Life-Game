@@ -123,6 +123,30 @@ export class GeneradorTerreno implements Generador {
     throw new Error('No hay sitio donde empezar en este mundo');
   }
 
+  /** Altura del suelo y del agua de una columna, sin cuevas: mucho más barato que `relieve`. */
+  columna(x: number, z: number): { h: number; agua: number } {
+    const h = this.forma.altura(x, z);
+    return { h, agua: this.forma.nivel };
+  }
+
+  /** Centro de cada lago de montaña; `y`, el primer cubo libre sobre el agua. */
+  lagos(): Punto[] { return this.forma.todosLosLagos().map((l) => ({ x: l.x, y: l.nivel, z: l.z })); }
+
+  /** Bocas de cueva, de cerca a lejos de un sitio: el fondo del hueco. */
+  *bocas(x0: number, z0: number): Generator<Punto> {
+    const L = 32, PASO = 4, a = new Int16Array(L * L), b = new Uint16Array(L * L), w = new Int16Array(L * L), ancho = L * PASO;
+    for (let r = 0; r < LADO / 2; r += ancho) for (let k = -r; k <= r; k += ancho) for (let i = -r; i <= r; i += Math.abs(k) === r ? ancho : 2 * r) {
+      const x = x0 + i - ancho / 2, z = z0 + k - ancho / 2;
+      this.relieve(x, z, PASO, L, false, a, b, w);
+      let hondo = 0, fondo = 0;
+      for (let q = 0; q < L * L; q++) {
+        const baja = this.forma.altura(x + (q % L) * PASO, z + Math.floor(q / L) * PASO) - a[q];
+        if (baja > hondo) { hondo = baja; fondo = q; }
+      }
+      if (hondo >= 8) yield { x: x + (fondo % L) * PASO, y: a[fondo], z: z + Math.floor(fondo / L) * PASO };
+    }
+  }
+
   // --- Suelo
 
   /** Columnas de un dado, guardadas porque se pide varias veces a distinta altura. */
