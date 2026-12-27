@@ -2,18 +2,22 @@
 import { aspectoDe } from '../arte/puerta.ts';
 import { MUNDO, type Generador } from '../comun/puerta.ts';
 import { BLOQUES, crearGenerador } from '../mundo/puerta.ts';
-import { CON_MARGEN, crearTablas, juntar, mallarZona, nuevoRelieve, tapa, ZONA, type Caras } from './mallar.ts';
+import { CON_MARGEN, crearTablas, juntar, mallarZona, nuevoRelieve, tapa, ZONA, type Caras, type Relieve } from './mallar.ts';
 
 /** Una columna de zonas, desde un poco bajo tierra hasta la copa más alta; si trae zy, solo esa zona. */
 export interface Encargo { id: number; tx: number; tz: number; zy?: number }
 /** datos: los cubos de la zona, o un solo número si son todos iguales. */
 export interface ZonaHecha { zy: number; datos: Uint8Array | number }
+/** El relieve con árboles visto desde arriba, para dibujar mapas. Mismos números que Generador.relieve. */
+export interface EncargoMapa { id: number; mapa: { x0: number; z0: number; paso: number; lado: number } }
+export interface EntregaMapa { id: number; mapa: Relieve }
 /**
  * suelo: altura de la columna más baja. Las alturas de las caras cuentan desde el fondo del mundo.
  * En una columna entera, las últimas CARAS_TAPA caras de `opaca` son la tapa.
  */
 export interface Entrega { id: number; ms: number; zonas: ZonaHecha[]; suelo: number; opaca: Caras | null; agua: Caras | null }
-export type AlObrero = { semilla: string } | Encargo;
+export type AlObrero = { semilla: string } | Encargo | EncargoMapa;
+export type DelObrero = Entrega | EntregaMapa;
 
 const cubos = new Uint16Array(CON_MARGEN ** 3), suelo = nuevoRelieve(), copas = nuevoRelieve();
 const tablas = crearTablas(BLOQUES, aspectoDe);
@@ -59,6 +63,12 @@ function hacer(gen: Generador, e: Encargo): Entrega {
 let generador: Generador | null = null;
 self.onmessage = (ev: MessageEvent<AlObrero>) => {
   if ('semilla' in ev.data) { generador = crearGenerador(ev.data.semilla); return; }
+  if ('mapa' in ev.data) {
+    const { id, mapa: { x0, z0, paso, lado } } = ev.data, mapa = nuevoRelieve(lado * lado);
+    generador!.relieve(x0, z0, paso, lado, true, mapa.alturas, mapa.bloques, mapa.agua);
+    (self as unknown as Worker).postMessage({ id, mapa } satisfies EntregaMapa, [mapa.alturas.buffer, mapa.bloques.buffer, mapa.agua.buffer]);
+    return;
+  }
   const r = hacer(generador!, ev.data), pasar: Transferable[] = [];
   for (const c of [r.opaca, r.agua]) if (c) pasar.push(c.posiciones.buffer, c.datos.buffer);
   for (const z of r.zonas) if (typeof z.datos !== 'number') pasar.push(z.datos.buffer);

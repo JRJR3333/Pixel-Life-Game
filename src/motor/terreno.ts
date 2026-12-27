@@ -8,9 +8,9 @@ import { CUBO, MUNDO, type Datos, type EstadoEn, type Punto } from '../comun/pue
 import { BLOQUES, crearGenerador } from '../mundo/puerta.ts';
 import { Almacen } from './almacen.ts';
 import type { Ajustes } from './ajustes.ts';
-import { CARAS_TAPA, ZONA, type Caras } from './mallar.ts';
+import { CARAS_TAPA, ZONA, type Caras, type Relieve } from './mallar.ts';
 import { crearMaterial, crearTextura } from './material.ts';
-import type { AlObrero, Entrega } from './obrero.ts';
+import type { AlObrero, DelObrero, EncargoMapa, Entrega } from './obrero.ts';
 
 /** El programa del hilo aparte, metido como texto al construir. */
 declare const CODIGO_OBRERO: string;
@@ -39,6 +39,8 @@ export interface Terreno {
   readonly despejado: number;
   /** De 0 a 1: cuánto se ha cargado de lo que se ve al empezar. */
   readonly preparado: number;
+  /** El relieve con árboles visto desde arriba, en cubos. Espera a que no falte terreno por cargar. */
+  relieve(x0: number, z0: number, paso: number, lado: number): Promise<Relieve>;
   datos(): Datos;
 }
 
@@ -74,11 +76,20 @@ export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
   const entregas: Entrega[] = [];
   const encargados = new Map<number, { t: Trozo; zy?: number }>();
   const pidiendoZona = new Set<string>();
+  const mapas: { pide: EncargoMapa['mapa']; listo: (r: Relieve) => void }[] = [];
+  const esperanMapa = new Map<number, (r: Relieve) => void>();
   let siguiente = 0;
   let fallo: Error | null = null;
   const obreros = Array.from({ length: ajustes.obreros }, () => {
     const hilo = new Worker(direccion), o = { hilo, ocupado: 0 };
-    hilo.onmessage = (ev: MessageEvent<Entrega>) => { o.ocupado--; entregas.push(ev.data); repartir(); };
+    hilo.onmessage = (ev: MessageEvent<DelObrero>) => {
+      o.ocupado--;
+      if ('mapa' in ev.data) {
+        esperanMapa.get(ev.data.id)!(ev.data.mapa);
+        esperanMapa.delete(ev.data.id);
+      } else entregas.push(ev.data);
+      repartir();
+    };
     hilo.onerror = (ev) => { fallo = new Error(`Al generar el terreno: ${ev.message}`); };
     hilo.postMessage({ semilla } satisfies AlObrero);
     return o;
@@ -88,7 +99,14 @@ export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
       const o = obreros.reduce((a, b) => (b.ocupado < a.ocupado ? b : a));
       if (o.ocupado >= POR_OBRERO) return;
       const honda = hondas.shift(), t = honda?.t ?? pendientes.shift();
-      if (!t) return;
+      if (!t) {
+        const m = mapas.shift();
+        if (!m) return;
+        esperanMapa.set(siguiente, m.listo);
+        o.ocupado++;
+        o.hilo.postMessage({ id: siguiente++, mapa: m.pide } satisfies AlObrero);
+        continue;
+      }
       const id = siguiente++;
       if (honda) pidiendoZona.add(claveZona(t, honda.zy)); else t.pedido = true;
       encargados.set(id, { t, zy: honda?.zy });
@@ -232,6 +250,10 @@ export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
       const cx = Math.floor(p.x / CUBO), cz = Math.floor(p.z / CUBO);
       return Math.min(1, Math.max(0, (almacen.sueloMinimo(cx, cz) - p.y / CUBO - 8) / 12));
     },
+    relieve: (x0, z0, paso, lado) => new Promise((listo) => {
+      mapas.push({ pide: { x0, z0, paso, lado }, listo });
+      repartir();
+    }),
     datos: () => ({
       'Zonas en memoria': almacen.zonas,
       'Trozos a la vista': objeto.children.filter((g) => g.visible).length,
