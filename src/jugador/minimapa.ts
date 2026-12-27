@@ -35,14 +35,14 @@ export class Minimapa {
   private z = NaN;
   private giro = NaN;
 
-  constructor(arriba: HTMLElement, raiz: HTMLElement, pedir: PedirRelieve, nacimiento: Punto, ajustes: Ajustes,
+  constructor(raiz: HTMLElement, pedir: PedirRelieve, nacimiento: Punto, ajustes: Ajustes,
     hace: { abrir(): void; cerrar(): void; cambio(): void }) {
     this.pedir = pedir; this.ajustes = ajustes;
     this.colores = coloresDeBloques();
     this.recuerdo = new Recuerdo('mapa', nacimiento);
     this.descubierto.deTexto(this.recuerdo.leer());
 
-    this.boton = boton(arriba, 'ju-mapa', '');
+    this.boton = boton(raiz, 'ju-mapa', '');
     this.boton.setAttribute('aria-label', 'Abrir el mapa');
     this.boton.addEventListener('click', () => { this.boton.blur(); hace.abrir(); });
     this.pequeño = lienzo(this.boton, this.ficha.lado);
@@ -68,6 +68,17 @@ export class Minimapa {
     nodo(textos, 'label', '', 'Solo lo descubierto').append(solo);
     solo.addEventListener('change', () => { ajustes.mapaEntero = !solo.checked; hace.cambio(); this.pintarGrande(); });
     boton(textos, 'ju-seguir', 'Seguir').addEventListener('click', hace.cerrar);
+  }
+
+  /** En táctil el mapa deja pasar el dedo al joystick, y es él quien avisa si solo ha sido un toque. */
+  mostrar(si: boolean, tactil: boolean): void {
+    this.boton.hidden = !si;
+    this.boton.style.pointerEvents = tactil ? 'none' : '';
+  }
+
+  contiene(x: number, y: number): boolean {
+    const r = this.boton.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   }
 
   /** Una vez por imagen. Metros y radianes. Solo redibuja unas pocas veces por segundo y si algo ha cambiado. */

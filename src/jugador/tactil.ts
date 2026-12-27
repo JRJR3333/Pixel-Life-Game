@@ -3,6 +3,8 @@ import { FICHA_CONTROLES, leerFicha } from './fichas.ts';
 import type { Accion } from './manos.ts';
 import { DobleToque, type Avisos, type Mandos } from './mandos.ts';
 
+const TOQUE_MS = 300, TOQUE_PUNTOS = 10;
+
 export class Tactil {
   readonly raiz: HTMLElement;
   activo = false;
@@ -17,6 +19,7 @@ export class Tactil {
   private corre = false;
   private centroX = 0;
   private centroY = 0;
+  private empezo = 0;
   private dedoMirar = -1;
   private x = 0;
   private y = 0;
@@ -56,11 +59,18 @@ export class Tactil {
       this.corre = this.doble.toque(ev.timeStamp);
       // El joystick aparece donde cae el pulgar.
       this.centroX = ev.clientX; this.centroY = ev.clientY;
+      this.empezo = ev.timeStamp;
       const c = this.raiz.getBoundingClientRect();
       Object.assign(this.base.style, { left: `${ev.clientX - c.left - r}px`, top: `${ev.clientY - c.top - r}px`, bottom: 'auto' });
     }, { signal });
     zona.addEventListener('pointermove', (ev) => { if (ev.pointerId === this.dedoAndar) this.andar(ev.clientX, ev.clientY); }, { signal });
-    alSoltar(zona, (ev) => { if (ev.pointerId === this.dedoAndar) this.soltarAndar(); });
+    alSoltar(zona, (ev) => {
+      if (ev.pointerId !== this.dedoAndar) return;
+      this.soltarAndar();
+      // Un toque corto y quieto no es andar: puede ser para el minimapa, que está debajo del pulgar.
+      const quieto = Math.hypot(ev.clientX - this.centroX, ev.clientY - this.centroY) < TOQUE_PUNTOS;
+      if (ev.type === 'pointerup' && quieto && ev.timeStamp - this.empezo < TOQUE_MS) avisos.toque(ev.clientX, ev.clientY);
+    });
 
     mirar.addEventListener('pointerdown', (ev) => {
       if (ev.pointerType === 'mouse' || this.dedoMirar !== -1) return;
