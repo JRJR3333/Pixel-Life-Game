@@ -1,11 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CUBO, Estado, type EstadoEn } from '../comun/puerta.ts';
+import { CUBO, Estado, type Bloque, type Cubos, type EstadoEn } from '../comun/puerta.ts';
 import { Camara } from './camara.ts';
 import { Cuerpo, PASO, type Intencion } from './cuerpo.ts';
 import { CELDAS, Descubierto, pintarPieza } from './mapa.ts';
+import { apuntar, Linea } from './apuntar.ts';
+import { Manos, toca, type Accion } from './manos.ts';
+import { Mochila } from './mochila.ts';
 import { DobleToque } from './mandos.ts';
-import { FICHA_CAMARA, FICHA_CONTROLES, FICHA_JUGADOR, FICHA_MAPA, leerFicha, TECLAS } from './fichas.ts';
+import { FICHA_CAMARA, FICHA_CONTROLES, FICHA_JUGADOR, FICHA_MANOS, FICHA_MAPA, FICHA_MOCHILA, leerFicha, TECLAS } from './fichas.ts';
 
 const nada: Intencion = { adelante: 0, lado: 0, correr: false, saltar: false, agachar: false };
 const adelante = { ...nada, adelante: 1 };
@@ -18,7 +21,7 @@ const andar = (c: Cuerpo, q: Intencion, s: number, giro = 0) => {
 const nuevo = (m: EstadoEn, y = 0) => { const c = new Cuerpo(m, { x: 0.1, y, z: 0.1 }); andar(c, nada, 0.1); return c; };
 
 test('las fichas están dentro de sus límites y ninguna tecla se repite', () => {
-  leerFicha('jugador', FICHA_JUGADOR); leerFicha('camara', FICHA_CAMARA); leerFicha('controles', FICHA_CONTROLES); leerFicha('mapa', FICHA_MAPA);
+  leerFicha('jugador', FICHA_JUGADOR); leerFicha('camara', FICHA_CAMARA); leerFicha('controles', FICHA_CONTROLES); leerFicha('mapa', FICHA_MAPA); leerFicha('manos', FICHA_MANOS); leerFicha('mochila', FICHA_MOCHILA);
   assert.throws(() => leerFicha('x', { salto: { valor: 99, min: 1, max: 8, unidad: 'cubos' } }), /x, salto: 99/);
   const todas = Object.values(TECLAS).flat();
   assert.equal(new Set(todas).size, todas.length);
@@ -151,4 +154,85 @@ test('al bajar en una cueva baja los ojos no se meten en el techo', () => {
   const ojos = 7 * CUBO - FICHA_CAMARA.ojos.valor;
   assert.equal(new Camara(cueva).huecoArriba(0.1, ojos, 0.1, 0.25), 0);
   assert.equal(new Camara(suelo).huecoArriba(0.1, ojos, 0.1, 0.25), 0.25);
+});
+
+test('la mira da el cubo y la cara que se ven, en cualquier dirección, y respeta el alcance', () => {
+  const uno = (x: number, y: number, z: number): EstadoEn => (a, b, c) => (a === x && b === y && c === z ? Estado.solido : Estado.aire);
+  const o = { x: 0.1, y: 0.1, z: 0.1 };
+  for (const [eje, s] of [['x', 1], ['x', -1], ['y', 1], ['y', -1], ['z', 1], ['z', -1]] as const) {
+    const c = { x: 0, y: 0, z: 0, [eje]: 5 * s }, d = { x: 0, y: 0, z: 0, [eje]: s };
+    const m = uno(c.x, c.y, c.z);
+    assert.deepEqual(apuntar(m, o, d, 4), { cubo: c, hueco: { ...c, [eje]: 4 * s } });
+    assert.equal(apuntar(m, o, d, 0.9), null);
+  }
+  const r = Math.SQRT1_2;
+  assert.equal(apuntar(suelo, { x: 0.1, y: 1, z: 0.1 }, { x: r, y: -r, z: 0 }, 4)?.cubo.y, -1);
+  assert.equal(apuntar(() => Estado.liquido, o, { x: 1, y: 0, z: 0 }, 4), null);
+  assert.equal(apuntar(() => Estado.sinCargar, o, { x: 1, y: 0, z: 0 }, 4), null);
+});
+
+test('sin soltar se pone una línea recta aunque la mira se tuerza', () => {
+  const l = new Linea();
+  l.anotar(l.siguiente({ x: 0, y: 0, z: 0 })!);
+  assert.equal(l.siguiente({ x: 0, y: 0, z: 0 }), null);
+  for (let x = 1; x < 4; x++) {
+    const c = l.siguiente({ x: 3, y: 0, z: x > 1 ? 9 : 1 })!;
+    assert.deepEqual(c, { x, y: 0, z: 0 });
+    l.anotar(c);
+  }
+  assert.equal(l.siguiente({ x: 3, y: 0, z: 9 }), null);
+});
+
+/** Suelo de tierra (2 golpes) con el jugador de pie encima, mirando abajo y adelante. */
+function taller(golpes: number | null = 2) {
+  const cambios = new Map<string, number>();
+  const bloques: Bloque[] = [
+    { id: 'aire', estado: Estado.aire, aspecto: '' },
+    { id: 'tierra', estado: Estado.solido, aspecto: 'tierra', golpes },
+    { id: 'hierba', estado: Estado.solido, aspecto: 'hierba', suelta: 'tierra' },
+  ];
+  const bloqueEn = (x: number, y: number, z: number) => cambios.get(`${x},${y},${z}`) ?? (y < 0 ? 1 : 0);
+  const cubos: Cubos = { bloqueEn, poner: (x, y, z, b) => { cambios.set(`${x},${y},${z}`, b); return true; } };
+  const mochila = new Mochila(), pies = { x: 0.1, y: 0, z: 0.1 };
+  const manos = new Manos(cubos, (x, y, z) => bloques[bloqueEn(x, y, z)].estado, bloques, mochila, (c) => toca(c, pies, 0.46, 1.75));
+  const romper: Accion = { sigue: false, toque: false }, poner: Accion = { sigue: false, toque: false };
+  const mirar = (z: number, s: number) => {
+    const l = Math.hypot(1.6, z);
+    for (let i = 0; i < Math.round(s * 60); i++) manos.avanzar(1 / 60, { x: 0.1, y: 1.6, z: 0.1 }, { x: 0, y: -1.6 / l, z: z / l }, romper, poner);
+  };
+  return { cuantos: () => cambios.size, mochila, manos, romper, poner, mirar };
+}
+
+test('romper: hacen falta los golpes de la ficha, da el bloque y sigue solo con el siguiente', () => {
+  const t = taller();
+  t.romper.toque = true; t.mirar(-1.5, 0.3);
+  assert.ok(t.cuantos() === 0 && t.manos.roto === 0.5 && !t.romper.toque);
+  t.romper.toque = true; t.mirar(-1.5, 0.3);
+  assert.ok(t.cuantos() === 1 && t.mochila.enMano?.id === 'tierra' && t.mochila.enMano.cantidad === 1);
+  t.romper.sigue = true; t.mirar(-1.5, 2);
+  assert.ok(t.mochila.enMano!.cantidad >= 4);
+  const roca = taller(null);
+  roca.romper.sigue = true; roca.mirar(-1.5, 2);
+  assert.equal(roca.cuantos(), 0);
+});
+
+test('poner: un toque, un cubo; gasta la mochila y no se pone encima del jugador', () => {
+  const t = taller();
+  for (let i = 0; i < 3; i++) t.mochila.guardar('tierra');
+  t.poner.sigue = t.poner.toque = true; t.mirar(-1.5, 2);
+  assert.ok(t.cuantos() === 1 && t.mochila.enMano!.cantidad === 2);
+  t.mirar(-2.2, 2); // arrastrando la mira sale una fila, hasta gastar
+  assert.ok(t.cuantos() === 3 && t.mochila.enMano === null);
+  t.mochila.guardar('tierra');
+  t.poner.sigue = false; t.mirar(0, 0.1);
+  t.poner.toque = true; t.mirar(0, 0.5);
+  assert.equal(t.cuantos(), 3);
+});
+
+test('la mochila junta los iguales, abre otro hueco al llenarse y avisa si no cabe', () => {
+  const m = new Mochila(), total = m.ficha.huecos * m.ficha.porHueco;
+  for (let i = 0; i < total; i++) assert.ok(m.guardar('tierra'));
+  assert.ok(!m.guardar('tierra') && m.huecos.every((h) => h?.cantidad === m.ficha.porHueco));
+  m.elegir(-1); assert.equal(m.elegido, m.ficha.huecos - 1);
+  m.elegir(m.elegido + 1); assert.equal(m.elegido, 0);
 });

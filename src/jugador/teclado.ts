@@ -10,6 +10,7 @@ export class Teclado {
   private readonly doble = new DobleToque(this.ficha.dobleToque);
   private corre = false;
   private arrastra = false;
+  private sinCaptura = false; // el navegador no da el ratón: se mira arrastrando y los clics también valen
   private readonly lienzo: HTMLElement;
   private readonly mandos: Mandos;
   private readonly avisos: Avisos;
@@ -22,10 +23,19 @@ export class Teclado {
     addEventListener('keydown', (ev) => this.tecla(ev, true), { signal });
     addEventListener('keyup', (ev) => this.tecla(ev, false), { signal });
     addEventListener('mousemove', (ev) => this.raton(ev), { signal });
-    addEventListener('mouseup', () => { this.arrastra = false; }, { signal });
+    // Con mousedown y no pointerdown: solo así avisa del segundo botón mientras el primero sigue apretado.
+    addEventListener('mousedown', (ev) => this.clic(ev), { signal });
+    addEventListener('mouseup', (ev) => {
+      if (ev.button === 0) this.arrastra = mandos.romper.sigue = false;
+      if (ev.button === 2) mandos.poner.sigue = false;
+    }, { signal });
+    lienzo.addEventListener('contextmenu', (ev) => ev.preventDefault(), { signal });
+    addEventListener('wheel', (ev) => {
+      if (this.activo && this.capturado && ev.deltaY) avisos.hueco(Math.sign(ev.deltaY), true);
+    }, { signal, passive: true });
     lienzo.addEventListener('pointerdown', (ev) => {
       if (!this.activo || ev.pointerType !== 'mouse') return;
-      this.arrastra = true;
+      this.arrastra = !this.capturado;
       this.capturar();
     }, { signal });
     document.addEventListener('pointerlockchange', () => {
@@ -40,8 +50,8 @@ export class Teclado {
     if (this.capturado || !this.lienzo.requestPointerLock) return;
     try {
       const espera = this.lienzo.requestPointerLock() as Promise<void> | undefined;
-      espera?.catch(() => {});
-    } catch { /* se sigue mirando arrastrando */ }
+      espera?.catch(() => { this.sinCaptura = true; });
+    } catch { this.sinCaptura = true; }
   }
 
   liberar(): void {
@@ -53,6 +63,8 @@ export class Teclado {
   private tecla(ev: KeyboardEvent, baja: boolean): void {
     if (!this.activo) return;
     if (baja && ev.code === 'Escape') { this.avisos.pausa(); return; }
+    const numero = /^Digit([1-9])$/.exec(ev.code);
+    if (baja && numero && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { this.avisos.hueco(Number(numero[1]) - 1, false); return; }
     const accion = this.accionDe.get(ev.code);
     if (!accion || (baja && (ev.ctrlKey || ev.metaKey || ev.altKey))) return;
     ev.preventDefault();
@@ -73,6 +85,13 @@ export class Teclado {
     q.correr = this.corre;
     q.saltar = p.has('saltar');
     q.agachar = p.has('agachar');
+  }
+
+  /** El primer clic solo coge el ratón; después, izquierdo rompe y derecho pone. */
+  private clic(ev: MouseEvent): void {
+    if (!this.activo || !(this.capturado || (this.sinCaptura && ev.target === this.lienzo))) return;
+    const accion = ev.button === 0 ? this.mandos.romper : ev.button === 2 ? this.mandos.poner : null;
+    if (accion) accion.sigue = accion.toque = true;
   }
 
   private raton(ev: MouseEvent): void {

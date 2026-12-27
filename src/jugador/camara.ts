@@ -1,5 +1,5 @@
 // Primera y tercera persona. En tercera, la cámara se acerca si hay una pared en medio.
-import { PerspectiveCamera } from 'three';
+import { PerspectiveCamera, Vector3 } from 'three';
 import { CUBO, type EstadoEn } from '../comun/puerta.ts';
 import { frena } from './cuerpo.ts';
 import { FICHA_CAMARA, leerFicha } from './fichas.ts';
@@ -14,6 +14,7 @@ export class Camara {
   /** Falso cuando se ve en primera persona, también si es por falta de sitio. */
   figuraVisible = false;
   private distancia = 0;
+  private detras = 0; // m de la cámara a los ojos en este momento
   private elevacion = 0;
   private readonly estadoEn: EstadoEn;
 
@@ -51,8 +52,15 @@ export class Camara {
       v.position.set(x, ojos, z);
       this.distancia = this.elevacion = 0;
     }
+    this.detras = d;
     this.figuraVisible = d > 0;
     v.updateMatrixWorld();
+  }
+
+  /** Punto de la línea de la mira a la altura del jugador, y hacia dónde va. En tercera persona, por delante de la cámara. */
+  linea(): { origen: Vector3; direccion: Vector3 } {
+    const direccion = this.vista.getWorldDirection(new Vector3());
+    return { origen: this.vista.position.clone().addScaledVector(direccion, this.detras), direccion };
   }
 
   /** Cuánto pueden subir los ojos, hasta `max`, sin meterse en el techo. */

@@ -1,8 +1,7 @@
 // Mapa pequeño, siempre a la vista, y mapa grande de todo el mundo. El norte (-Z) va siempre arriba.
-import { aspectoDe } from '../arte/puerta.ts';
-import { CUBO, envolver, Estado, MUNDO, type Punto } from '../comun/puerta.ts';
-import { BLOQUES } from '../mundo/puerta.ts';
+import { CUBO, envolver, MUNDO, type Punto } from '../comun/puerta.ts';
 import type { Ajustes } from './ajustes.ts';
+import { coloresDeBloques } from './colores.ts';
 import { FICHA_MAPA, leerFicha } from './fichas.ts';
 import { CELDAS, Descubierto, pintarPieza, type Colores, type PedirRelieve } from './mapa.ts';
 import { boton, nodo } from './tactil.ts';
@@ -39,14 +38,7 @@ export class Minimapa {
   constructor(arriba: HTMLElement, raiz: HTMLElement, pedir: PedirRelieve, nacimiento: Punto, ajustes: Ajustes,
     hace: { abrir(): void; cerrar(): void; cambio(): void }) {
     this.pedir = pedir; this.ajustes = ajustes;
-    const color = (aspecto: string) => {
-      const c = aspectoDe(aspecto).colorMapa;
-      return typeof c === 'number' ? c : parseInt(c.slice(1), 16);
-    };
-    this.colores = {
-      bloques: BLOQUES.map((b) => (b.estado === Estado.aire ? 0 : color(b.aspecto))),
-      agua: color(BLOQUES.find((b) => b.id === 'agua')!.aspecto),
-    };
+    this.colores = coloresDeBloques();
     // Provisional: hasta que haya partidas guardadas, cada mundo se reconoce por dónde se nace.
     this.clave = `${CLAVE}${Math.floor(nacimiento.x / CUBO)}.${Math.floor(nacimiento.z / CUBO)}`;
     try { this.descubierto.deTexto(localStorage.getItem(this.clave) ?? ''); } catch { /* sin memoria del navegador */ }
