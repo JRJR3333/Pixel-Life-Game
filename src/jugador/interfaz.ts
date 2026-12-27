@@ -26,25 +26,28 @@ const ESTILO = `
 .ju-zona-andar{left:0;bottom:0;width:42%;height:75%}
 .ju-base{position:absolute;left:calc(128px + env(safe-area-inset-left));bottom:calc(12px + env(safe-area-inset-bottom));border-radius:50%;border:1.5px solid rgba(255,255,255,.55);background:rgba(20,24,28,.3)}
 .ju-palanca{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px;border-radius:50%;background:rgba(255,255,255,.65)}
-.ju-saltar,.ju-agachar,.ju-romper,.ju-poner{position:absolute;border-radius:50%;padding:0}
+.ju-saltar,.ju-agachar,.ju-romper,.ju-poner,.ju-usar{position:absolute;border-radius:50%;padding:0}
 .ju-saltar{width:84px;height:84px;right:calc(28px + env(safe-area-inset-right));bottom:calc(36px + env(safe-area-inset-bottom))}
 .ju-agachar{width:68px;height:68px;font-size:13px;right:calc(128px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom))}
 .ju-romper,.ju-poner{width:76px;height:76px}
 .ju-romper{right:calc(28px + env(safe-area-inset-right));bottom:calc(130px + env(safe-area-inset-bottom))}
 .ju-poner{right:calc(116px + env(safe-area-inset-right));bottom:calc(102px + env(safe-area-inset-bottom))}
+.ju-usar{width:64px;height:64px;min-height:0;font-size:13px;right:calc(34px + env(safe-area-inset-right));bottom:calc(212px + env(safe-area-inset-bottom))}
 .ju-barra{position:absolute;left:50%;bottom:calc(8px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:2px}
 .ju-boton.ju-hueco{position:relative;width:40px;height:44px;min-height:0;padding:0;border-width:2px;border-radius:6px;border-color:rgba(255,255,255,.3)}
 .ju-boton.ju-elegido{border-color:#fff;background:rgba(20,24,28,.75)}
 .ju-bloque{position:absolute;inset:7px 7px 11px;border-radius:2px;box-shadow:inset 0 -5px rgba(0,0,0,.22)}
+.ju-bloque.ju-con-icono{inset:5px 5px 9px;box-shadow:none;display:grid;place-items:center}
+.ju-con-icono>*{width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
 .ju-cantidad{position:absolute;right:3px;bottom:1px;font-size:12px;text-shadow:0 0 2px #000,0 0 2px #000,0 1px 2px #000}
 .ju-barra-aviso{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);margin:0;padding:6px 12px;border-radius:8px;background:rgba(20,24,28,.75);white-space:nowrap}
 /* Con dedos, los huecos llenan lo que queda entre el joystick y Agachar. */
 .ju-con-dedos .ju-barra{left:calc(240px + env(safe-area-inset-left));right:calc(204px + env(safe-area-inset-right));transform:none;justify-content:center}
 .ju-con-dedos .ju-boton.ju-hueco{flex:0 1 40px;width:auto;min-width:0}
 /* Móvil pequeño en horizontal: no caben abajo. */
-@media(max-width:740px) and (min-aspect-ratio:1){.ju-con-dedos .ju-barra{left:84px;right:180px;top:calc(12px + env(safe-area-inset-top));bottom:auto}.ju-con-dedos .ju-barra-aviso{top:52px;bottom:auto}}
+@media(max-width:740px) and (min-aspect-ratio:1){.ju-con-dedos .ju-barra{left:84px;right:180px;top:calc(12px + env(safe-area-inset-top));bottom:auto}.ju-con-dedos .ju-barra-aviso{top:52px;bottom:auto}.ju-con-dedos.ju-con-bolsa .ju-barra{right:262px}}
 /* En vertical, el joystick va encima del mapa y los huecos, encima de todo. */
-@media(max-aspect-ratio:1){.ju-con-dedos .ju-base{left:calc(12px + env(safe-area-inset-left));bottom:calc(128px + env(safe-area-inset-bottom))}.ju-con-dedos .ju-barra{left:8px;right:8px;bottom:calc(244px + env(safe-area-inset-bottom))}}
+@media(max-aspect-ratio:1){.ju-con-dedos .ju-base{left:calc(12px + env(safe-area-inset-left));bottom:calc(128px + env(safe-area-inset-bottom))}.ju-con-dedos .ju-barra{left:8px;right:8px;bottom:calc(244px + env(safe-area-inset-bottom))}.ju-usar{bottom:calc(300px + env(safe-area-inset-bottom))}}
 .ju-panel{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(12,16,20,.6);pointer-events:auto}
 .ju-caja{width:min(400px,92%);max-height:94%;overflow:auto;padding:20px;border-radius:16px;background:#1b2126;display:grid;gap:12px;touch-action:pan-y}
 .ju-caja h2{margin:0;font-size:20px}
@@ -56,6 +59,8 @@ const ESTILO = `
 `;
 
 const AYUDA_ORDENADOR = 'W A S D: andar. Doble toque en W: correr.\nRatón: mirar. Espacio: saltar. Mayúsculas: agacharse.\nV: cambiar de cámara. M: mapa. Esc: pausa.\nClic izquierdo: romper. Clic derecho: poner. 1 a 9 o rueda: elegir bloque.';
+const VIVIR_ORDENADOR = '\nF: usar (comer, beber, cambiar, encender). E: fabricar.\nEn el agua, Espacio sube y Mayúsculas bucea.';
+const VIVIR_TACTIL = '\nUsar sale cuando puedes comer, beber, cambiar o encender.\nEn el agua, Saltar sube y Agachar bucea.';
 const AYUDA_TACTIL = 'Pulgar izquierdo: andar. Doble toque y adelante: correr.\nArrastra en el resto de la pantalla para mirar.\nRomper y Poner: apunta con la cruz. Sin soltar, siguen solos.';
 
 export class Interfaz {
@@ -70,7 +75,11 @@ export class Interfaz {
   private readonly seguir: HTMLButtonElement;
   private readonly girar: HTMLElement;
 
-  constructor(padre: HTMLElement, ajustes: Ajustes, hace: { seguir(): void; pausa(): void; vista(): void; cambio(): void; enVertical(): void }) {
+  private readonly vivir: boolean;
+
+  /** bolsa: abre el panel de fabricar; sin ella no hay botón. */
+  constructor(padre: HTMLElement, ajustes: Ajustes, hace: { bolsa?(): void; seguir(): void; pausa(): void; vista(): void; cambio(): void; enVertical(): void }) {
+    this.vivir = !!hace.bolsa;
     this.estilo = document.createElement('style');
     this.estilo.textContent = ESTILO;
     document.head.append(this.estilo);
@@ -78,12 +87,19 @@ export class Interfaz {
     this.mira = nodo(this.raiz, 'div', 'ju-mira');
     this.arriba = nodo(this.raiz, 'div', 'ju-arriba');
     this.botones = [boton(this.arriba, '', 'Vista'), boton(this.arriba, '', 'Pausa')];
+    if (hace.bolsa) {
+      this.raiz.classList.add('ju-con-bolsa');
+      const b = boton(this.arriba, '', 'Fabricar');
+      this.arriba.prepend(b);
+      this.botones.push(b);
+      b.addEventListener('click', hace.bolsa);
+    }
     this.botones[0].addEventListener('click', hace.vista);
     this.botones[1].addEventListener('click', hace.pausa);
 
     this.menu = nodo(this.raiz, 'div', 'ju-panel');
     const caja = nodo(this.menu, 'div', 'ju-caja');
-    this.titulo = nodo(caja, 'h2', '', 'Prueba de movimiento');
+    this.titulo = nodo(caja, 'h2', '', 'Pixel Life Game');
     this.seguir = boton(caja, 'ju-seguir', 'Jugar');
     this.seguir.addEventListener('click', hace.seguir);
     this.ayuda = nodo(caja, 'p', '');
@@ -98,13 +114,13 @@ export class Interfaz {
     boton(aviso, '', 'Jugar en vertical').addEventListener('click', hace.enVertical);
   }
 
-  mostrar(jugando: boolean, tactil: boolean, vertical: boolean, enMapa: boolean): void {
-    this.menu.hidden = jugando || vertical || enMapa;
+  mostrar(jugando: boolean, tactil: boolean, vertical: boolean, otroPanel: boolean): void {
+    this.menu.hidden = jugando || vertical || otroPanel;
     this.girar.hidden = !vertical;
     this.mira.hidden = !jugando;
     this.arriba.hidden = !jugando;
     for (const b of this.botones) b.hidden = !tactil;
-    this.ayuda.textContent = tactil ? AYUDA_TACTIL : AYUDA_ORDENADOR;
+    this.ayuda.textContent = tactil ? AYUDA_TACTIL + (this.vivir ? VIVIR_TACTIL : '') : AYUDA_ORDENADOR + (this.vivir ? VIVIR_ORDENADOR : '');
     if (jugando) {
       this.titulo.textContent = 'Pausa';
       this.seguir.textContent = 'Seguir';

@@ -6,13 +6,14 @@ export class Barra {
   readonly raiz: HTMLElement;
   private readonly mochila: Mochila;
   private readonly aviso: HTMLElement;
-  private readonly huecos: { boton: HTMLButtonElement; color: HTMLElement; cantidad: HTMLElement }[];
+  private readonly huecos: { boton: HTMLButtonElement; color: HTMLElement; cantidad: HTMLElement; id: string }[];
   private readonly color: (id: string) => number;
+  private readonly icono?: (id: string) => HTMLElement;
   private version = -1;
   private quitarAviso = 0;
 
-  constructor(padre: HTMLElement, mochila: Mochila, color: (id: string) => number) {
-    this.mochila = mochila; this.color = color;
+  constructor(padre: HTMLElement, mochila: Mochila, color: (id: string) => number, icono?: (id: string) => HTMLElement) {
+    this.mochila = mochila; this.color = color; this.icono = icono;
     this.raiz = nodo(padre, 'div', 'ju-barra');
     this.aviso = nodo(this.raiz, 'p', 'ju-barra-aviso');
     this.aviso.setAttribute('role', 'status');
@@ -20,7 +21,7 @@ export class Barra {
     this.huecos = mochila.huecos.map((_, i) => {
       const b = boton(this.raiz, 'ju-hueco', '');
       b.addEventListener('pointerdown', (ev) => { ev.preventDefault(); mochila.elegir(i); });
-      return { boton: b, color: nodo(b, 'span', 'ju-bloque'), cantidad: nodo(b, 'span', 'ju-cantidad') };
+      return { boton: b, color: nodo(b, 'span', 'ju-bloque'), cantidad: nodo(b, 'span', 'ju-cantidad'), id: '' };
     });
   }
 
@@ -33,7 +34,12 @@ export class Barra {
       h.boton.classList.toggle('ju-elegido', i === this.mochila.elegido);
       h.boton.setAttribute('aria-label', lleva ? `${lleva.id.replaceAll('_', ' ')}, ${lleva.cantidad}` : `Hueco ${i + 1}, vacío`);
       h.color.hidden = !lleva;
-      if (lleva) h.color.style.backgroundColor = `#${this.color(lleva.id).toString(16).padStart(6, '0')}`;
+      if (lleva && lleva.id !== h.id) {
+        h.id = lleva.id;
+        h.color.classList.toggle('ju-con-icono', !!this.icono);
+        if (this.icono) h.color.replaceChildren(this.icono(lleva.id));
+        else h.color.style.backgroundColor = `#${this.color(lleva.id).toString(16).padStart(6, '0')}`;
+      }
       h.cantidad.textContent = lleva ? String(lleva.cantidad) : '';
     });
   }

@@ -1,6 +1,6 @@
 // Puerta del área 3: es lo único que las demás áreas usan de esta carpeta.
 import { Group, type Object3D, type PerspectiveCamera } from 'three';
-import { CUBO, type Cubos, type Datos, type EstadoEn, type Punto } from '../comun/puerta.ts';
+import { CUBO, type Cubos, type Datos, type Entorno, type EstadoEn, type Punto, type Util, type Vista } from '../comun/puerta.ts';
 import { cargarAjustes, guardarAjustes } from './ajustes.ts';
 import { Barra } from './barra.ts';
 import { Camara } from './camara.ts';
@@ -19,6 +19,7 @@ import { Minimapa } from './minimapa.ts';
 import { Recuerdo } from './recuerdo.ts';
 import { Tactil } from './tactil.ts';
 import { Teclado } from './teclado.ts';
+import { Vivir } from './vivir.ts';
 
 export interface OpcionesJugador {
   estadoEn: EstadoEn;
@@ -34,6 +35,14 @@ export interface OpcionesJugador {
   relieve?: PedirRelieve;
   /** Para romper y poner. Sin esto el mundo solo se mira. */
   cubos?: Cubos;
+  /** Con esto hay vida, hambre, útiles, seres y avisos; hace falta también `cubos`. Sin esto solo se pasea y se construye. */
+  entorno?: Entorno;
+  /** Lo que devolvió `guardar` la última vez; null en una partida nueva. Solo con `entorno`. */
+  guardado?: unknown;
+  /** Lo que se lleva y no es un bloque: `UTILES`, de Historia. */
+  utiles?: readonly Util[];
+  /** Dibujo de un bloque o de un útil, de Arte. Sin esto, la mochila enseña colores. */
+  icono?: (id: string) => HTMLElement;
 }
 
 export interface Jugador {
@@ -45,6 +54,10 @@ export interface Jugador {
   readonly jugando: boolean;
   /** Llamar una vez por imagen, con los segundos desde la anterior. */
   avanzar(segundos: number): void;
+  /** El jugador, en tercera persona, y lo que hay en el suelo. Vacío sin `entorno`. */
+  readonly vistas: readonly Vista[];
+  /** Dónde está, cómo está, qué lleva y qué ha dejado por ahí. Vale para `guardado`. */
+  guardar(): unknown;
   datos(): Datos;
   destruir(): void;
 }
@@ -54,13 +67,16 @@ const FONDO = -20; // m: por debajo se ha caído del mundo
 
 export function crearJugador(op: OpcionesJugador): Jugador {
   const cuerpo = new Cuerpo(op.estadoEn, op.nacimiento);
+  cuerpo.sabeNadar = !!op.entorno;
   const camara = new Camara(op.estadoEn);
   const figura = new Figura();
   const mandos = new Mandos();
   const enEscena = new Group();
   enEscena.add(figura.grupo);
   let tactil = matchMedia('(pointer: coarse)').matches;
-  let jugando = false, vertical = false, aceptaVertical = false, enMapa = false;
+  let jugando = false, vertical = false, aceptaVertical = false;
+  let panel: 'mapa' | 'cuaderno' | null = null; // el que tapa el juego, además de la pausa
+  let recolocar = false; // ha aparecido en un sitio que puede no haber cargado
   const ajustes = cargarAjustes();
 
   const antes = { ...cuerpo.pos }; // posición del paso anterior, para dibujar entre dos pasos
@@ -68,18 +84,20 @@ export function crearJugador(op: OpcionesJugador): Jugador {
   let sobra = 0; // tiempo que aún no llega a un paso
   let desfase = 0; // m que la vista va por detrás al subir un escalón
   let alto = cuerpo.alto;
+  let vistas: readonly Vista[] = [];
 
   const pintar = () => {
-    interfaz.mostrar(jugando, tactil, vertical, enMapa);
-    if (mapa) mapa.panel.hidden = !enMapa || vertical;
+    interfaz.mostrar(jugando, tactil, vertical, panel !== null);
+    if (mapa) mapa.panel.hidden = panel !== 'mapa' || vertical;
     mapa?.mostrar(jugando, tactil);
     interfaz.raiz.classList.toggle('ju-con-dedos', tactil);
     pantalla.raiz.hidden = !jugando || !tactil;
     if (trabajo) trabajo.barra.raiz.hidden = !jugando;
+    vivir?.mostrar(jugando, panel === 'cuaderno' && !vertical);
   };
   const ponerJugando = (si: boolean) => {
     jugando = si && !vertical;
-    if (jugando) enMapa = false; else guardar();
+    if (jugando) panel = null; else guardar();
     teclado.activo = pantalla.activo = jugando;
     mandos.soltarTodo();
     teclado.liberar();
@@ -93,10 +111,11 @@ export function crearJugador(op: OpcionesJugador): Jugador {
   };
   const abrirMapa = () => {
     if (!mapa || !jugando) return;
-    enMapa = true;
+    panel = 'mapa';
     ponerJugando(false);
     mapa.abrir();
   };
+  const abrirBolsa = () => { if (vivir && jugando) vivir.abrirBolsa(); };
   const vista = () => {
     camara.tercera = ajustes.tercera = !camara.tercera;
     guardarAjustes(ajustes);
@@ -106,16 +125,19 @@ export function crearJugador(op: OpcionesJugador): Jugador {
     tactil = esTactil;
     medir();
   };
-  const avisos = { vista, mapa: abrirMapa, pausa, usado, hueco: (n: number, sumar: boolean) => mochila.elegir(sumar ? mochila.elegido + n : n),
+  const avisos = { vista, mapa: abrirMapa, bolsa: abrirBolsa, pausa, usado, hueco: (n: number, sumar: boolean) => mochila.elegir(sumar ? mochila.elegido + n : n),
     toque: (x: number, y: number) => { if (mapa?.contiene(x, y)) abrirMapa(); } };
 
   const mochila = new Mochila(), recuerdo = new Recuerdo('mochila', op.nacimiento);
-  mochila.deTexto(recuerdo.leer(), (id) => BLOQUES.some((b) => b.id === id));
+  const existe = (id: string) => BLOQUES.some((b) => b.id === id) || !!op.utiles?.some((u) => u.id === id);
+  const guardado = (op.entorno && op.guardado ? op.guardado : {}) as { pos?: Punto; giro?: number; mirada?: number; mochila?: string } & Record<string, unknown>;
+  mochila.deTexto(typeof guardado.mochila === 'string' ? guardado.mochila : recuerdo.leer(), existe);
   const teclado = new Teclado(op.lienzo, mandos, avisos);
   const marco = document.createElement('div');
   marco.style.cssText = 'position:absolute;inset:0;pointer-events:none';
   op.interfaz.append(marco);
   const interfaz = new Interfaz(marco, ajustes, {
+    bolsa: op.entorno && op.cubos ? abrirBolsa : undefined,
     seguir,
     pausa,
     vista,
@@ -129,23 +151,41 @@ export function crearJugador(op: OpcionesJugador): Jugador {
     abrir: abrirMapa, cerrar: seguir, cambio: () => guardarAjustes(ajustes),
   }) : null;
 
+  const cuadro = (id: string): HTMLElement => {
+    if (op.icono) { const i = op.icono(id); i.classList.add('ju-dibujo'); return i; }
+    const n = BLOQUES.findIndex((b) => b.id === id), s = document.createElement('span');
+    s.className = 'ju-dibujo';
+    s.style.background = `#${(n < 0 ? 0x8a949c : coloresDeBloques().bloques[n]).toString(16).padStart(6, '0')}`;
+    return s;
+  };
+  const vivir = op.entorno && op.cubos ? new Vivir({
+    entorno: op.entorno, utiles: op.utiles ?? [], bloques: BLOQUES, icono: cuadro, cuerpo, mandos, mochila, raiz: interfaz.raiz, seguir,
+    parar: () => { panel = 'cuaderno'; ponerJugando(false); },
+    renacer: () => { colocar(op.nacimiento); trabajo?.manos.cortar(); },
+  }) : null;
+  vivir?.deGuardado(guardado, existe);
+
   const trabajo = op.cubos ? crearTrabajo(op.cubos) : null;
   function crearTrabajo(cubos: Cubos) {
-    const estorba = (c: Punto) => toca(c, cuerpo.pos, cuerpo.ficha.ancho, cuerpo.alto);
-    const manos = new Manos(cubos, op.estadoEn, BLOQUES, mochila, estorba);
+    const estorba = (c: Punto) => toca(c, cuerpo.pos, cuerpo.ficha.ancho, cuerpo.alto) || !!op.entorno?.vida?.ocupa(c);
+    const manos = new Manos(cubos, op.estadoEn, BLOQUES, mochila, estorba, vivir?.reglas);
     const marca = new Marca(), colores = coloresDeBloques().bloques;
-    const color = (id: string) => colores[BLOQUES.findIndex((b) => b.id === id)];
-    const barra = new Barra(interfaz.raiz, mochila, color);
+    const color = (id: string) => colores[BLOQUES.findIndex((b) => b.id === id)] ?? 0x8a949c;
+    const esBloque = (id: string) => BLOQUES.some((b) => b.id === id);
+    const barra = new Barra(interfaz.raiz, mochila, color, op.icono);
     pantalla.raiz.after(barra.raiz); // encima del joystick y debajo de los menús
     enEscena.add(marca.grupo);
     return {
       manos, barra,
       avanzar(dt: number) {
         const { origen, direccion } = camara.linea();
+        vivir?.avanzar(dt, origen, direccion, manos, !tactil);
+        pantalla.ponerUso(vivir?.uso?.texto ?? '');
+        if (!jugando) return; // ha muerto o ha abierto un panel
         manos.avanzar(dt, origen, direccion, mandos.romper, mandos.poner);
         const a = manos.apuntado, lleva = mochila.enMano;
-        const hueco = a && lleva && manos.libre(a.hueco) ? a.hueco : null;
-        marca.colocar(a && a.cubo, manos.roto, hueco, lleva ? color(lleva.id) : 0);
+        const hueco = a && lleva && esBloque(lleva.id) && manos.libre(a.hueco) ? a.hueco : null;
+        marca.colocar(a && !manos.ocupadas ? a.cubo : null, manos.roto, hueco, lleva ? color(lleva.id) : 0);
         if (manos.llena) { manos.llena = false; barra.avisar('Mochila llena'); }
         barra.pintar();
       },
@@ -165,8 +205,8 @@ export function crearJugador(op: OpcionesJugador): Jugador {
   addEventListener('blur', pausa, { signal: fin.signal });
   // Con el mapa abierto el teclado del juego está parado. La pulsación que lo abre ya viene atendida.
   addEventListener('keydown', (ev) => {
-    if (!enMapa || ev.defaultPrevented || ev.repeat) return;
-    if (ev.code === 'Escape' || TECLAS.mapa.includes(ev.code)) { ev.preventDefault(); seguir(); }
+    if (!panel || ev.defaultPrevented || ev.repeat) return;
+    if (ev.code === 'Escape' || TECLAS[panel === 'mapa' ? 'mapa' : 'bolsa'].includes(ev.code)) { ev.preventDefault(); seguir(); }
   }, { signal: fin.signal });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pausa(); }, { signal: fin.signal });
   // Un ordenador con pantalla táctil empieza con ratón; el primer toque cambia los controles.
@@ -175,7 +215,18 @@ export function crearJugador(op: OpcionesJugador): Jugador {
 
   mandos.sensibilidad = ajustes.sensibilidad;
   camara.tercera = ajustes.tercera;
+  if (guardado.pos && [guardado.pos.x, guardado.pos.y, guardado.pos.z].every(Number.isFinite)) colocar(guardado.pos);
+  if (Number.isFinite(guardado.giro)) mandos.giro = guardado.giro!;
+  if (Number.isFinite(guardado.mirada)) mandos.mirada = guardado.mirada!;
   medir();
+
+  function colocar(p: Punto): void {
+    cuerpo.colocar(p);
+    Object.assign(antes, cuerpo.pos);
+    Object.assign(posicion, cuerpo.pos);
+    sobra = desfase = 0;
+    recolocar = true;
+  }
 
   // iOS puede cerrar la página sin avisar: además de al parar, se guarda cada poco.
   const guardar = () => { mapa?.guardar(); if (trabajo) recuerdo.guardar(mochila.aTexto()); };
@@ -183,8 +234,13 @@ export function crearJugador(op: OpcionesJugador): Jugador {
   addEventListener('pagehide', guardar, { signal: fin.signal });
 
   const paso = () => {
+    if (recolocar) {
+      if (!cuerpo.desatascar()) return;
+      recolocar = false;
+    }
     antes.x = cuerpo.pos.x; antes.y = cuerpo.pos.y; antes.z = cuerpo.pos.z;
     cuerpo.avanzar(mandos.quiere, mandos.giro);
+    vivir?.caer();
     desfase = Math.max(-0.5, Math.min(0.5, desfase - cuerpo.escalonado));
     antes.y += cuerpo.escalonado;
     if (op.lado !== null) {
@@ -195,7 +251,7 @@ export function crearJugador(op: OpcionesJugador): Jugador {
         if (salto) trabajo?.manos.cortar();
       }
     }
-    if (cuerpo.pos.y < FONDO) { cuerpo.colocar(op.nacimiento); Object.assign(antes, cuerpo.pos); }
+    if (cuerpo.pos.y < FONDO) { colocar(op.nacimiento); }
   };
 
   return {
@@ -203,6 +259,8 @@ export function crearJugador(op: OpcionesJugador): Jugador {
     figura: enEscena,
     posicion,
     get jugando() { return jugando; },
+    get vistas() { return vistas; },
+    guardar: () => ({ pos: { ...cuerpo.pos }, giro: mandos.giro, mirada: mandos.mirada, mochila: mochila.aTexto(), ...vivir?.guardar() }),
     avanzar(segundos) {
       const dt = Math.min(Math.max(segundos, 0), 0.25);
       if (jugando) {
@@ -221,9 +279,14 @@ export function crearJugador(op: OpcionesJugador): Jugador {
       const y = posicion.y + desfase;
       camara.colocar(posicion.x, y + ojos, posicion.z, mandos.giro, mandos.mirada, dt);
       if (jugando) trabajo?.avanzar(dt);
+      if (vivir) {
+        vistas = vivir.vistas(posicion, camara.figuraVisible ? { y, giro: mandos.giro, mirada: mandos.mirada, alto } : null);
+        mapa?.senalar(vivir.marcas());
+      }
       mapa?.actualizar(posicion, mandos.giro, performance.now());
-      figura.grupo.visible = camara.figuraVisible;
-      if (camara.figuraVisible) {
+      // Con `entorno`, al jugador lo dibuja Motor con las figuras de Arte.
+      figura.grupo.visible = camara.figuraVisible && !vivir;
+      if (figura.grupo.visible) {
         figura.colocar(posicion.x, y, posicion.z, mandos.giro, mandos.mirada, alto,
           cuerpo.recorrido, Math.hypot(cuerpo.vel.x, cuerpo.vel.z), cuerpo.enSuelo, dt);
       }
@@ -237,7 +300,7 @@ export function crearJugador(op: OpcionesJugador): Jugador {
       jugando = false;
       guardar(); clearInterval(cadaPoco);
       fin.abort(); observador.disconnect();
-      teclado.destruir(); pantalla.destruir(); mapa?.destruir(); trabajo?.destruir(); interfaz.destruir(); figura.destruir(); marco.remove();
+      teclado.destruir(); pantalla.destruir(); mapa?.destruir(); trabajo?.destruir(); vivir?.destruir(); interfaz.destruir(); figura.destruir(); marco.remove();
     },
   };
 }

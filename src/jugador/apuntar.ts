@@ -9,6 +9,8 @@ export interface Apuntado {
   cubo: Celda;
   /** El hueco pegado a la cara que se mira: donde iría un cubo nuevo. */
   hueco: Celda;
+  /** Metros hasta él. */
+  lejos: number;
 }
 
 export const igual = (a: Celda | null, b: Celda | null): boolean =>
@@ -28,17 +30,24 @@ export function apuntar(estadoEn: EstadoEn, origen: Celda, direccion: Celda, max
     cada[e] = d ? CUBO / Math.abs(d) : Infinity;
     falta[e] = d ? (d > 0 ? c[e] + 1 - o : o - c[e]) * cada[e] : Infinity;
   }
-  let hueco: Celda | null = null; // si se empieza dentro de un cubo no hay cara
+  let lejos = 0, hueco: Celda | null = null; // si se empieza dentro de un cubo no hay cara
   for (;;) {
     const s = estadoEn(c.x, c.y, c.z);
     if (s === Estado.sinCargar) return null;
-    if (s === Estado.solido && !ignora?.(c)) return hueco && { cubo: { ...c }, hueco };
+    if (s === Estado.solido && !ignora?.(c)) return hueco && { cubo: { ...c }, hueco, lejos };
     const e = falta.x < falta.y ? (falta.x < falta.z ? 'x' : 'z') : falta.y < falta.z ? 'y' : 'z';
     if (falta[e] > max) return null;
+    lejos = falta[e];
     hueco = { ...c };
     c[e] += sentido[e];
     falta[e] += cada[e];
   }
+}
+
+/** ¿Se llega a un líquido antes que a un sólido? Devuelve su cubo. */
+export function apuntarLiquido(estadoEn: EstadoEn, origen: Celda, direccion: Celda, max: number): Celda | null {
+  const a = apuntar((x, y, z) => { const s = estadoEn(x, y, z); return s === Estado.liquido ? Estado.solido : s; }, origen, direccion, max);
+  return a && estadoEn(a.cubo.x, a.cubo.y, a.cubo.z) === Estado.liquido ? a.cubo : null;
 }
 
 /** Lo que se coloca sin soltar el botón: una línea recta que sale del primer cubo. */

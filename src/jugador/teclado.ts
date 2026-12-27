@@ -74,6 +74,8 @@ export class Teclado {
       this.pulsadas.add(accion);
       if (accion === 'vista') this.avisos.vista();
       if (accion === 'mapa') { this.avisos.mapa(); return; }
+      if (accion === 'bolsa') { this.avisos.bolsa(); return; }
+      if (accion === 'usar') this.mandos.usar.toque = true;
       if (accion === 'adelante' && this.doble.toque(ev.timeStamp)) this.corre = true;
     } else {
       this.pulsadas.delete(accion);
@@ -85,6 +87,7 @@ export class Teclado {
     q.correr = this.corre;
     q.saltar = p.has('saltar');
     q.agachar = p.has('agachar');
+    this.mandos.usar.sigue = p.has('usar');
   }
 
   /** El primer clic solo coge el ratón; después, izquierdo rompe y derecho pone. */
