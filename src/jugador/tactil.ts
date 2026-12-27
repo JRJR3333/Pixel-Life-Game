@@ -1,6 +1,6 @@
 // Pantalla táctil: joystick a la izquierda, botones a la derecha y mirar arrastrando en lo demás.
 import { FICHA_CONTROLES, leerFicha } from './fichas.ts';
-import type { Avisos, Mandos } from './mandos.ts';
+import { DobleToque, type Avisos, type Mandos } from './mandos.ts';
 
 export class Tactil {
   readonly raiz: HTMLElement;
@@ -11,7 +11,9 @@ export class Tactil {
   private readonly agachar: HTMLElement;
   private readonly mandos: Mandos;
   private readonly fin = new AbortController();
+  private readonly doble = new DobleToque(this.ficha.dobleToqueDedo);
   private dedoAndar = -1;
+  private corre = false;
   private centroX = 0;
   private centroY = 0;
   private dedoMirar = -1;
@@ -40,6 +42,8 @@ export class Tactil {
       avisos.usado(true);
       this.dedoAndar = ev.pointerId;
       zona.setPointerCapture(ev.pointerId);
+      // Doble toque y adelante: corre hasta que se suelta el joystick.
+      this.corre = this.doble.toque(ev.timeStamp);
       // El joystick aparece donde cae el pulgar.
       this.centroX = ev.clientX; this.centroY = ev.clientY;
       const c = this.raiz.getBoundingClientRect();
@@ -69,10 +73,17 @@ export class Tactil {
     }, { signal });
     alSoltar(saltar, () => { saltar.classList.remove('ju-pulsado'); mandos.quiere.saltar = false; });
     // Agacharse se queda puesto: mantenerlo ocuparía el pulgar que anda.
-    this.agachar.addEventListener('pointerdown', () => {
-      mandos.quiere.agachar = !mandos.quiere.agachar;
-      this.agachar.classList.toggle('ju-pulsado', mandos.quiere.agachar);
-    }, { signal });
+    this.agachar.addEventListener('pointerdown', () => this.ponerAgachar(!mandos.quiere.agachar), { signal });
+  }
+
+  private ponerCorrer(si: boolean): void {
+    this.mandos.quiere.correr = si;
+    this.base.classList.toggle('ju-pulsado', si);
+  }
+
+  private ponerAgachar(si: boolean): void {
+    this.mandos.quiere.agachar = si;
+    this.agachar.classList.toggle('ju-pulsado', si);
   }
 
   private andar(x: number, y: number): void {
@@ -85,24 +96,23 @@ export class Tactil {
     const k = fuerza <= f.zonaMuerta ? 0 : (fuerza - f.zonaMuerta) / (1 - f.zonaMuerta) / fuerza;
     q.lado = dx * k;
     q.adelante = -dy * k;
-    q.correr = fuerza >= f.bordeCorrer && -dy > 0.7;
-    this.base.classList.toggle('ju-pulsado', q.correr);
+    this.ponerCorrer(this.corre && q.adelante >= f.correrDesde);
   }
 
   private soltarAndar(): void {
     this.dedoAndar = -1;
+    this.corre = false;
     const q = this.mandos.quiere;
     q.adelante = q.lado = 0;
-    q.correr = false;
+    this.ponerCorrer(false);
     this.palanca.style.transform = '';
-    this.base.classList.remove('ju-pulsado');
     this.base.style.left = this.base.style.top = this.base.style.bottom = '';
   }
 
   liberar(): void {
     this.soltarAndar();
     this.dedoMirar = -1;
-    this.agachar.classList.remove('ju-pulsado');
+    this.ponerAgachar(false);
   }
 
   destruir(): void { this.fin.abort(); this.raiz.remove(); }

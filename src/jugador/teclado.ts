@@ -1,13 +1,13 @@
 // Teclado y ratón.
 import { FICHA_CONTROLES, TECLAS, leerFicha, type Tecla } from './fichas.ts';
-import type { Avisos, Mandos } from './mandos.ts';
+import { DobleToque, type Avisos, type Mandos } from './mandos.ts';
 
 export class Teclado {
   private readonly ficha = leerFicha('controles', FICHA_CONTROLES);
   private readonly pulsadas = new Set<Tecla>();
   private readonly accionDe = new Map<string, Tecla>();
   private readonly fin = new AbortController();
-  private ultimoAdelante = -Infinity;
+  private readonly doble = new DobleToque(this.ficha.dobleToque);
   private corre = false;
   private arrastra = false;
   private readonly lienzo: HTMLElement;
@@ -61,11 +61,7 @@ export class Teclado {
       this.avisos.usado(false);
       this.pulsadas.add(accion);
       if (accion === 'vista') this.avisos.vista();
-      if (accion === 'adelante') {
-        const ahora = ev.timeStamp / 1000;
-        if (ahora - this.ultimoAdelante < this.ficha.dobleToque) this.corre = true;
-        this.ultimoAdelante = ahora;
-      }
+      if (accion === 'adelante' && this.doble.toque(ev.timeStamp)) this.corre = true;
     } else {
       this.pulsadas.delete(accion);
       if (accion === 'adelante') this.corre = false;

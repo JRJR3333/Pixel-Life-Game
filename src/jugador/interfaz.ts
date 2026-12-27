@@ -24,14 +24,13 @@ const ESTILO = `
 .ju-caja h2{margin:0;font-size:20px}
 .ju-caja p{margin:0;font-weight:400;color:#c3ccd3;white-space:pre-line}
 .ju-caja label{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:44px}
-.ju-caja input[type=checkbox]{width:24px;height:24px;accent-color:#7fc08f}
 .ju-caja input[type=range]{width:55%;height:44px;accent-color:#7fc08f;touch-action:pan-x}
 .ju-seguir{background:#3f7d53;border-color:#3f7d53;min-height:48px}
 .ju-boton:focus-visible,.ju-caja input:focus-visible{outline:3px solid #9fd8ae;outline-offset:2px}
 `;
 
 const AYUDA_ORDENADOR = 'W A S D: andar. Doble toque en W: correr.\nRatón: mirar. Espacio: saltar. Mayúsculas: agacharse.\nV: cambiar de cámara. Esc: pausa.';
-const AYUDA_TACTIL = 'Pulgar izquierdo: andar; hasta el borde, correr.\nArrastra en el resto de la pantalla para mirar.';
+const AYUDA_TACTIL = 'Pulgar izquierdo: andar. Doble toque y adelante: correr.\nArrastra en el resto de la pantalla para mirar.';
 
 export class Interfaz {
   readonly raiz: HTMLElement;
@@ -63,9 +62,6 @@ export class Interfaz {
     const sens = nodo(nodo(caja, 'label', '', 'Sensibilidad al mirar'), 'input', '');
     Object.assign(sens, { type: 'range', min: '0.3', max: '3', step: '0.1', value: String(ajustes.sensibilidad) });
     sens.addEventListener('input', () => { ajustes.sensibilidad = Number(sens.value); hace.cambio(); });
-    const auto = nodo(nodo(caja, 'label', '', 'Salto automático'), 'input', '');
-    Object.assign(auto, { type: 'checkbox', checked: ajustes.saltoAutomatico });
-    auto.addEventListener('change', () => { ajustes.saltoAutomatico = auto.checked; hace.cambio(); });
 
     this.girar = nodo(this.raiz, 'div', 'ju-panel');
     const aviso = nodo(this.girar, 'div', 'ju-caja');

@@ -51,7 +51,7 @@ export class Cuerpo {
   }
 
   /** Avanza PASO segundos. giro: 0 mira hacia -Z y crece hacia la izquierda. */
-  avanzar(quiere: Intencion, giro: number, saltoAutomatico: boolean): void {
+  avanzar(quiere: Intencion, giro: number): void {
     const f = this.ficha, { pos, vel } = this;
     this.escalonado = 0;
 
@@ -71,10 +71,7 @@ export class Cuerpo {
     vel.z += (pideZ - vel.z) * agarre;
 
     if (this.enSuelo) this.sinSuelo = 0; else this.sinSuelo += PASO;
-    let salta = quiere.saltar && this.sinSuelo < GRACIA;
-    if (!salta && saltoAutomatico && this.enSuelo && !this.agachado && largo > 0.3) {
-      salta = this.conviene(pideX, pideZ);
-    }
+    const salta = quiere.saltar && this.sinSuelo < GRACIA;
     const pisaba = this.enSuelo;
     if (salta) {
       vel.y = Math.sqrt(2 * f.gravedad * (f.salto * CUBO + MARGEN_SALTO));
@@ -169,20 +166,6 @@ export class Cuerpo {
       }
     }
     this.vel[eje] = 0;
-  }
-
-  /** Salto automático: hay delante un obstáculo que no se sube andando pero sí saltando. */
-  private conviene(pideX: number, pideZ: number): boolean {
-    const { x, y, z } = this.pos, f = this.ficha;
-    const largo = Math.hypot(pideX, pideZ) || 1;
-    // Se mira en el eje dominante, para no saltar al rozar una pared de lado.
-    const porX = Math.abs(pideX) > Math.abs(pideZ);
-    const dx = porX ? (pideX / largo) * 0.12 : 0, dz = porX ? 0 : (pideZ / largo) * 0.12;
-    for (let n = 0; n <= f.salto; n++) {
-      if (!this.cabe(x, y + n * CUBO, z)) return false; // techo bajo
-      if (this.cabe(x + dx, y + n * CUBO, z + dz)) return n > f.escalon;
-    }
-    return false;
   }
 }
 

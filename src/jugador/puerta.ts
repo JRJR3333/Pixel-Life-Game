@@ -44,7 +44,7 @@ export function crearJugador(op: OpcionesJugador): Jugador {
   const mandos = new Mandos();
   let tactil = matchMedia('(pointer: coarse)').matches;
   let jugando = false, vertical = false, aceptaVertical = false;
-  const ajustes = cargarAjustes(tactil);
+  const ajustes = cargarAjustes();
 
   const antes = { ...cuerpo.pos }; // posición del paso anterior, para dibujar entre dos pasos
   const posicion = { ...cuerpo.pos };
@@ -114,7 +114,7 @@ export function crearJugador(op: OpcionesJugador): Jugador {
 
   const paso = () => {
     antes.x = cuerpo.pos.x; antes.y = cuerpo.pos.y; antes.z = cuerpo.pos.z;
-    cuerpo.avanzar(mandos.quiere, mandos.giro, ajustes.saltoAutomatico);
+    cuerpo.avanzar(mandos.quiere, mandos.giro);
     desfase = Math.max(-0.5, Math.min(0.5, desfase - cuerpo.escalonado));
     antes.y += cuerpo.escalonado;
     if (op.lado !== null) {
