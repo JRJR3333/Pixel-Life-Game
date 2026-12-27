@@ -93,6 +93,12 @@ export class Relieve {
     return (d * Math.abs(d)) / (Math.abs(d) + 6);
   }
 
+  todosLosLagos(): readonly Lago[] {
+    const n = LADO / LAGOS.celda, r: Lago[] = [];
+    for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) { const l = this.lago(i, k); if (l) r.push(l); }
+    return r;
+  }
+
   private lago(i: number, k: number): Lago | null {
     const clave = i + k * 4096;
     const hecho = this.lagos.get(clave);

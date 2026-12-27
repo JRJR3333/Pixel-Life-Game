@@ -1,11 +1,13 @@
 // Reglas de la materia: lo que cae, corre, arde, se hiela y rebrota. Miran las fichas, nunca el nombre de un bloque.
 // Cada regla tiene un tope por paso; lo que sobra espera al siguiente.
-import { CUBO, type Celda, type Entorno, type Materia, type Punto } from '../comun/puerta.ts';
-import { ARBOL, CAIDAS, CLIMA, FUEGO, LENTO, LIQUIDOS, PASO, TEMPERATURA } from './ajustes.ts';
+import { CUBO, type Celda, type Entorno, type Materia, type Punto, type Truco } from '../comun/puerta.ts';
+import { ARBOL, CAIDAS, CLIMA, FUEGO, LENTO, LIQUIDOS, PASO, TEMPERATURA, TRUCOS } from './ajustes.ts';
 import { VUELO } from './arboles.ts';
 import { aireA, lluviaEn } from './clima.ts';
 import { AIRE, BLOQUES, MATERIA, numeroDeBloque } from './fichas.ts';
+import { GeneradorTerreno } from './generador.ts';
 import { ALTO, dentro, LADO } from './medidas.ts';
+import { SITIOS } from './sitios.ts';
 
 interface Llama { quedan: number; contagia: number; salto: number; deja: number; foco: { quemados: number } }
 
@@ -49,6 +51,12 @@ export function crearMateria(entorno: Entorno, guardado: unknown, dado: () => nu
   /** Lo que ha cambiado en este paso: se entrega junto, para dibujarlo una vez. */
   const cambios = new Map<number, number>();
   let derribo: number[] = [], pasos = 0, sobra = 0, entregando = false, ms = 0;
+
+  /** Lo elegido en los ajustes de desarrollador. No se guarda. */
+  const puesto: { clima: 'automatico' | keyof typeof TRUCOS.lluvia; temperatura: 'normal' | 'helada' | 'calor' } = { clima: 'automatico', temperatura: 'normal' };
+  /** Hacia dónde anda el jugador, para poner cosas delante, y las fuentes puestas a mano, para quitarlas. */
+  let haciaX = 0, haciaZ = -1, antesX = jugador.x, antesZ = jugador.z;
+  const fuentes = new Set<number>();
 
   const en = (x: number, y: number, z: number) => (cambios.size ? cambios.get(clave(x, y, z)) : undefined) ?? cubos.bloqueEn(x, y, z);
   /** Lo que no está cargado cuenta como sólido. */
@@ -347,7 +355,8 @@ export function crearMateria(entorno: Entorno, guardado: unknown, dado: () => nu
       const n = en(x + a, y + b, z + c);
       if (n > 0 && MATERIA[n].calor) calor = Math.max(calor, MATERIA[n].calor * (1 - Math.sqrt(a * a + b * b + c * c) / r));
     }
-    return aireA(y, reloj.luz, clima.lluvia) + calor;
+    const aire = aireA(y, reloj.luz, clima.lluvia);
+    return (puesto.temperatura === 'helada' ? Math.min(aire, TRUCOS.helada) : puesto.temperatura === 'calor' ? Math.max(aire, TRUCOS.calor) : aire) + calor;
   }
 
   function paso() {
@@ -384,9 +393,100 @@ export function crearMateria(entorno: Entorno, guardado: unknown, dado: () => nu
   }
 
   const clima = {
-    get lluvia() { return lluviaEn(reloj.segundos, entorno.semilla); },
+    get lluvia() { return puesto.clima !== 'automatico' ? TRUCOS.lluvia[puesto.clima] : lluviaEn(reloj.segundos, entorno.semilla); },
     temperaturaEn: (p: Punto) => grados(Math.floor(p.x / CUBO), Math.floor(p.y / CUBO), Math.floor(p.z / CUBO)),
   };
+
+  // --- Ajustes de desarrollador
+
+  function rumbo() {
+    const dx = jugador.x - antesX, dz = jugador.z - antesZ, d = Math.sqrt(dx * dx + dz * dz);
+    if (d < 0.25) return;
+    if (d < 5) { haciaX = dx / d; haciaZ = dz / d; } // más es un salto de un sitio a otro
+    antesX = jugador.x; antesZ = jugador.z;
+  }
+
+  /** Primer hueco sobre el suelo delante del jugador, o donde lo haya más cerca de ahí. */
+  function delante(alto: number): Celda | null {
+    const x0 = Math.floor(jugador.x / CUBO + haciaX * TRUCOS.delante), z0 = Math.floor(jugador.z / CUBO + haciaZ * TRUCOS.delante);
+    for (let r = 0; r <= 8; r++) for (let c = -r; c <= r; c++) for (let a = -r; a <= r; a++) {
+      if (Math.max(Math.abs(a), Math.abs(c)) !== r) continue;
+      const x = x0 + a, z = z0 + c, y = entorno.sueloEn(x, z);
+      let libre = true;
+      for (let h = 0; h < alto && libre; h++) for (let k = 0; k < 4; k++) if (en(x + (k & 1), y + h, z + (k >> 1)) !== AIRE) { libre = false; break; }
+      if (libre) return { x, y, z };
+    }
+    return null;
+  }
+
+  function ponerDelante(que: string): string {
+    const p = delante(que === 'arena' ? 16 : 2);
+    if (!p) return 'No hay sitio delante: prueba en un claro.';
+    const { x, y, z } = p;
+    if (que === 'arena') {
+      for (let h = 8; h < 16; h++) for (let k = 0; k < 4; k++) poner(x + (k & 1), y + h, z + (k >> 1), numeroDeBloque('arena'));
+    } else if (que === 'fuego') {
+      // Si el suelo no arde, se ponen unas ramas.
+      const foco = { quemados: 0 };
+      if (!prender(x, y - 1, z, 0, foco)) {
+        for (let k = 0; k < 4; k++) poner(x + (k & 1), y, z + (k >> 1), numeroDeBloque('ramas'));
+        if (!prender(x, y, z, 0, foco)) { entregar(); return 'Aquí no puede arder: hay agua al lado.'; }
+      }
+    } else {
+      poner(x, y, z, numeroDeBloque(que));
+      fuentes.add(clave(x, y, z));
+    }
+    entregar();
+    return 'Puesto a unos 4 metros.';
+  }
+
+  function apagar(): string {
+    const cuantos = llamas.size;
+    cubos.ponerVarios([...llamas].map(([k, l]) => ({ x: xDe(k), y: yDe(k), z: zDe(k), bloque: l.deja })));
+    llamas.clear();
+    return cuantos ? `Apagados ${cuantos} cubos.` : 'No hay nada ardiendo.';
+  }
+
+  function secar(): string {
+    const cuantas = fuentes.size;
+    cubos.ponerVarios([...fuentes].map((k) => ({ x: xDe(k), y: yDe(k), z: zDe(k), bloque: AIRE })));
+    fuentes.clear();
+    return cuantas ? 'Quitadas. Lo que corre se seca en unos segundos.' : 'No has puesto agua ni lava desde que abriste el juego.';
+  }
+
+  let generador: GeneradorTerreno | null = null; // solo si se busca un sitio
+  const trucos: readonly Truco[] = [
+    {
+      id: 'clima', grupo: 'Clima', nombre: 'Tiempo',
+      opciones: [{ id: 'automatico', nombre: 'Automático' }, { id: 'despejado', nombre: 'Despejado' }, { id: 'lluvia', nombre: 'Lluvia' }, { id: 'tormenta', nombre: 'Tormenta' }],
+      elegida: () => puesto.clima,
+      usar(o) { if (o === 'automatico' || (o && Object.hasOwn(TRUCOS.lluvia, o))) puesto.clima = o as typeof puesto.clima; },
+    },
+    {
+      id: 'temperatura', grupo: 'Clima', nombre: 'Temperatura',
+      opciones: [{ id: 'normal', nombre: 'Normal' }, { id: 'helada', nombre: 'Helada' }, { id: 'calor', nombre: 'Calor' }],
+      elegida: () => puesto.temperatura,
+      usar(o) { if (o === 'normal' || o === 'helada' || o === 'calor') puesto.temperatura = o; },
+    },
+    {
+      id: 'poner_delante', grupo: 'Mundo', nombre: 'Poner delante',
+      opciones: [{ id: 'agua', nombre: 'Agua' }, { id: 'lava', nombre: 'Lava' }, { id: 'fuego', nombre: 'Fuego' }, { id: 'arena', nombre: 'Arena' }],
+      usar(o) { if (o && this.opciones!.some((q) => q.id === o)) return ponerDelante(o); },
+    },
+    {
+      id: 'ir_a', grupo: 'Lugar', nombre: 'Ir a',
+      opciones: Object.entries(SITIOS).map(([id, { nombre }]) => ({ id, nombre })),
+      usar(o) {
+        if (!o || !Object.hasOwn(SITIOS, o)) return;
+        generador ??= new GeneradorTerreno(entorno.semilla);
+        const p = SITIOS[o].buscar(generador, Math.floor(jugador.x / CUBO), Math.floor(jugador.z / CUBO));
+        if (!p) return 'En este mundo no hay ninguno.';
+        sucesos.emitir('llevar', { en: { x: (p.x + 0.5) * CUBO, y: p.y * CUBO, z: (p.z + 0.5) * CUBO } });
+      },
+    },
+    { id: 'apagar_fuegos', grupo: 'Mundo', nombre: 'Apagar todos los fuegos', usar: apagar },
+    { id: 'quitar_fuentes', grupo: 'Mundo', nombre: 'Quitar el agua y la lava puestas', usar: secar },
+  ];
 
   sucesos.escuchar('cubo', (c) => { if (!entregando) avisar(c.x, c.y, c.z, c.antes); });
   if (guardado) cargar(guardado as Partial<Guardado>);
@@ -413,6 +513,7 @@ export function crearMateria(entorno: Entorno, guardado: unknown, dado: () => nu
       sobra = Math.min(sobra + segundos, PASO * 2);
       if (sobra < PASO) return;
       sobra -= PASO;
+      rumbo();
       const antes = performance.now();
       paso();
       entregar();
@@ -424,6 +525,7 @@ export function crearMateria(entorno: Entorno, guardado: unknown, dado: () => nu
       entregar();
       return si;
     },
+    trucos: () => trucos,
     guardar: (): Guardado => ({
       llamas: [...llamas].map(([k, l]) => [k, l.quedan, l.salto, BLOQUES[l.deja].id]),
       flojos: [...flojos, ...cayendo], arboles: [...arboles, ...arbolesLejos], copas: [...copas, ...copasLejos], derribo,
