@@ -57,10 +57,10 @@ export function mundoFalso(semilla: string, sabe: string[] = []) {
     entorno, jugador, reloj, mundo, leer, poner,
     /** Pone los pies del jugador en ese sitio. */
     ir(x: number, z: number) { jugador.x = x; jugador.z = z; jugador.y = entorno.sueloEn(Math.floor(x / CUBO), Math.floor(z / CUBO)) * CUBO; },
-    /** Deja correr el tiempo de juego. */
-    pasar(segundos: number, cada: (dt: number) => void, dt = 0.05) {
+    /** Deja correr el juego, con el reloj a ese ritmo. */
+    pasar(segundos: number, cada: (dt: number) => void, dt = 0.05, ritmo = 1) {
       for (let t = 0; t < segundos; t += dt) {
-        reloj.segundos += dt;
+        reloj.segundos += dt * ritmo;
         const total = reloj.segundos / DIA + 0.3;
         reloj.dia = Math.floor(total);
         reloj.hora = total % 1;

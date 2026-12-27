@@ -3,12 +3,12 @@ import { CUBO, DIA, Estado, MUNDO, type Celda, type Entorno, type Poblado as Fic
 import { crearDado, numeroDe, revolver } from './azar.ts';
 import { type Andares, type Cuerpo, caminar, corte, crearCuerpo, cubo, orientar, pisar, seVen } from './cuerpo.ts';
 import { edadDe } from './fauna.ts';
-import { IDS_OFICIOS, PERSONAS, POBLADO, type Trueque, oficio } from './fichas.ts';
+import { IDS_OFICIOS, OFICIOS, PERSONAS, POBLADO, type Trueque, oficio } from './fichas.ts';
 import { repasar } from './genes.ts';
 import type { Mapa } from './mapa.ts';
 import { Obras, type ObrasGuardadas } from './obras.ts';
 import { girar } from './planos.ts';
-import { type Ayudas, type Censo, type Persona, SIN_AYUDAS, fundar, pasarDia } from './poblacion.ts';
+import { type Ayudas, type Censo, type Persona, SIN_AYUDAS, fundar, llegar, pasarDia } from './poblacion.ts';
 
 const LADO = MUNDO.lado * CUBO;
 const ANDARES: Andares = { alto: 7, sube: 3, baja: 5, radio: 0.3 };
@@ -51,7 +51,13 @@ export class Poblado implements Ficha {
   vecinos: Vecino[] = [];
   activo = false;
   private turno = 0;
-  private lejos = 0;
+  /** Segundos de juego de verdad, para moverse. El reloj, que puede pararse o ir a saltos, dice la hora, la edad y lo que avanza la obra. */
+  private tiempo = 0;
+  /** Segundo del reloj hasta el que está hecha la cuenta de la obra. */
+  private obra: number;
+  /** El reloj va tan deprisa que nadie llegaría andando a su sitio. */
+  private deprisa = false;
+  private visto: number;
   private readonly semilla: number;
   private readonly e: Entorno;
 
@@ -64,6 +70,7 @@ export class Poblado implements Ficha {
     this.censo = leerCenso(guardado?.censo) ?? { ...fundar(ID_BASE * (id + 1), crearDado(this.semilla)), dia: e.reloj.dia };
     this.obras = new Obras(e, mapa, centro, this.semilla, guardado?.obras);
     if (!guardado) this.obras.fundar();
+    this.obra = this.visto = e.reloj.segundos;
   }
 
   get hoguera(): boolean { return this.obras.centroDe('hoguera') !== null; }
@@ -75,7 +82,10 @@ export class Poblado implements Ficha {
   }
 
   avanzar(dt: number): void {
-    const { reloj, jugador } = this.e, ayudas = this.ayudas(), ahora = reloj.segundos;
+    const { reloj, jugador } = this.e, ayudas = this.ayudas();
+    this.tiempo += dt;
+    this.deprisa = reloj.segundos - this.visto > dt * 5 || this.censo.dia < reloj.dia - 1;
+    this.visto = reloj.segundos;
     // Un día por imagen: si ha pasado mucho, se pone al día poco a poco.
     if (this.censo.dia < reloj.dia) pasarDia(this.censo, ayudas, crearDado(revolver(this.semilla, this.censo.dia + 1)));
 
@@ -84,20 +94,36 @@ export class Poblado implements Ficha {
     this.activo = d < POBLADO.alcance + (estaba ? 20 : 0);
     if (this.activo) {
       if (!estaba) this.vecinos = [];
-      this.moverGente(dt, ahora);
+      this.moverGente(dt, this.tiempo);
     } else this.vecinos = [];
 
-    // La obra sigue aunque no haya nadie mirando; de lejos, una vez por segundo.
-    this.lejos += dt;
-    if (this.activo || this.lejos >= 1) {
-      this.obras.avanzar(this.lejos, this.manos(), 1 + (ayudas.mejoras.produccion ?? 0) / 100, ayudas.conoce, (c) => !this.estorba(c));
-      this.lejos = 0;
+    // La obra sigue aunque no haya nadie mirando; de lejos, a ratos. Como mucho un día por imagen, igual que las cuentas.
+    const falta = Math.min(DIA, reloj.segundos - this.obra);
+    if (falta < 0) this.obra = reloj.segundos;
+    else if (this.activo && !this.deprisa && falta < 1) {
+      this.obra = reloj.segundos;
+      this.construir(falta, this.manos(), ayudas);
     }
+    else if (falta >= 1) this.construir(this.trabajados(falta), this.censo.gente.filter((p) => p.oficio === 'constructor').length, ayudas);
   }
 
+  private construir(segundos: number, manos: number, ayudas: Ayudas): void {
+    this.obras.avanzar(segundos, manos, 1 + (ayudas.mejoras.produccion ?? 0) / 100, ayudas.conoce, (c) => !this.estorba(c));
+  }
+
+  /** Cuánto de los próximos `falta` segundos cae en el horario de los constructores. Los da por contados. */
+  private trabajados(falta: number): number {
+    const { reloj } = this.e, [a, b] = OFICIOS.constructor.horario;
+    const desde = reloj.dia + reloj.hora - (reloj.segundos - this.obra) / DIA, hasta = desde + falta / DIA;
+    this.obra += falta;
+    let dias = 0;
+    for (let d = Math.floor(desde); d <= hasta; d++) dias += Math.max(0, Math.min(hasta, d + b) - Math.max(desde, d + a));
+    return dias * DIA;
+  }
+
+  /** Constructores que están ya en la obra. */
   private manos(): number {
-    if (this.activo) return this.vecinos.filter((v) => v.p.oficio === 'constructor' && v.plan.trabaja && v.enObra && v.herido <= this.e.reloj.segundos).length;
-    return this.censo.gente.filter((p) => p.oficio === 'constructor' && this.enHorario(p)).length;
+    return this.vecinos.filter((v) => v.p.oficio === 'constructor' && v.plan.trabaja && v.enObra && v.herido <= this.tiempo).length;
   }
   private enHorario(p: Persona): boolean {
     const [a, b] = oficio(p.oficio!).horario;
@@ -121,7 +147,8 @@ export class Poblado implements Ficha {
     const orden = this.vecinos.map((v) => ({ v, d: Math.hypot(copiaCercana(v.x, jugador.x, LADO) - jugador.x, copiaCercana(v.z, jugador.z, LADO) - jugador.z) })).sort((a, b) => a.d - b.d);
     orden.forEach(({ v, d }, i) => {
       v.debe += dt;
-      if (i >= PERSONAS.aTodaMarcha && (v.p.id + this.turno) % 4) return;
+      if (this.deprisa) v.piensa = 0; // tras un salto de horas, cada uno a su sitio ya
+      else if (i >= PERSONAS.aTodaMarcha && (v.p.id + this.turno) % 4) return;
       this.mover(v, Math.min(v.debe, 0.2), ahora, d);
       v.debe = 0;
     });
@@ -223,6 +250,7 @@ export class Poblado implements Ficha {
         v.paso = 0;
         v.mejor = Infinity;
         v.desde = ahora;
+        if (this.deprisa) { this.saltar(v, nuevo.pasos.at(-1) ?? this.centro); return; }
       } else v.plan.gesto = nuevo.gesto;
     }
     const { jugador, estadoEn } = this.e, adulto = edadDe(this.dias(v.p) * DIA, PERSONAS.adulto), cerca = (a: number, b: number) => copiaCercana(a, b, LADO) - b;
@@ -264,7 +292,7 @@ export class Poblado implements Ficha {
   private dias(p: Persona): number { return this.e.reloj.segundos / DIA - p.nace; }
 
   pintar(vistas: Vista[]): void {
-    const { reloj, jugador } = this.e, ahora = reloj.segundos, h = this.ayudas();
+    const { jugador } = this.e, ahora = this.tiempo, h = this.ayudas();
     for (const v of this.vecinos) {
       if (!v.puesto) continue;
       const { vista, p } = v, anda = v.susto > ahora ? 'correr' : p.oficio ? 'andar' : 'correr';
@@ -288,7 +316,7 @@ export class Poblado implements Ficha {
   // --- El jugador y los testigos
 
   private despierto(v: Vecino): boolean {
-    return v.puesto && v.herido <= this.e.reloj.segundos && !(v.plan.dormido && v.llega);
+    return v.puesto && v.herido <= this.tiempo && !(v.plan.dormido && v.llega);
   }
 
   /** Distancia al que ve ese punto, o Infinity. Mira solo a los tres más cercanos. */
@@ -309,7 +337,7 @@ export class Poblado implements Ficha {
     }
     return mejor;
   }
-  private presentar(p: Persona): string {
+  presentar(p: Persona): string {
     if (!p.oficio) return `${p.nombre}, ${p.ella ? 'niña' : 'niño'}`;
     return `${p.nombre}, ${p.ella ? oficio(p.oficio).nombreElla : oficio(p.oficio).nombre}`;
   }
@@ -317,7 +345,7 @@ export class Poblado implements Ficha {
   golpear(id: number, dano: number): boolean {
     const v = this.vecinos.find((w) => w.p.id === id);
     if (!v) return false;
-    const ahora = this.e.reloj.segundos;
+    const ahora = this.tiempo;
     if (v.herido > ahora) return true;
     v.golpe = 1;
     v.vida -= dano;
@@ -330,7 +358,7 @@ export class Poblado implements Ficha {
 
   private trueque(v: Vecino): Trueque | null {
     const { reloj } = this.e, h = this.ayudas();
-    if (!v.p.oficio || !this.despierto(v) || v.susto > reloj.segundos) return null;
+    if (!v.p.oficio || !this.despierto(v) || v.susto > this.tiempo) return null;
     if (v.tratos.dia === reloj.dia && v.tratos.van >= PERSONAS.tratos) return null;
     const hay = oficio(v.p.oficio).trueques.filter((t) => !t.si || h.conoce(t.si));
     if (!hay.length) return null;
@@ -355,6 +383,11 @@ export class Poblado implements Ficha {
     if (v.p.trato === PERSONAS.amigo) this.e.sucesos.emitir('aviso', { texto: `${v.p.nombre} ya te considera de los suyos` });
     return true;
   }
+
+  /** Para probar. */
+  terminar(todas: boolean): string[] { return this.obras.terminar(todas, (c) => !this.estorba(c)); }
+  /** Para probar: llega un forastero. */
+  llega(): Persona { return llegar(this.censo, this.ayudas(), crearDado(revolver(this.semilla, this.censo.siguiente))); }
 
   guardar(): PobladoGuardado { return { censo: this.censo, obras: this.obras.guardar() }; }
 }

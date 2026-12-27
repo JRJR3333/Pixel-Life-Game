@@ -84,6 +84,13 @@ export function elegirOficio(c: Censo, p: Persona, ayudas: Ayudas, dado: Dado): 
   return hay[sortear(hay.map((id) => 1 / (1 + cuantos(c, id))), dado)];
 }
 
+/** Llega un adulto de fuera. */
+export function llegar(c: Censo, ayudas: Ayudas, dado: Dado): Persona {
+  const p = persona(c, dado, c.dia - PERSONAS.adulto - dado() * 5, null, alAzar(dado));
+  p.oficio = elegirOficio(c, p, ayudas, dado);
+  return p;
+}
+
 export interface Novedades { nacen: Persona[]; mueren: Persona[]; llegan: Persona[] }
 
 /** Hace las cuentas de un día entero. */
@@ -128,9 +135,7 @@ export function pasarDia(c: Censo, ayudas: Ayudas, dado: Dado): Novedades {
   // Forasteros, si quedan pocos.
   if (c.gente.length < PERSONAS.pocos && dia >= c.forastero) {
     c.forastero = dia + PERSONAS.forastero;
-    const p = persona(c, dado, dia - PERSONAS.adulto - dado() * 5, null, alAzar(dado));
-    p.oficio = elegirOficio(c, p, ayudas, dado);
-    n.llegan.push(p);
+    n.llegan.push(llegar(c, ayudas, dado));
   }
   return n;
 }
