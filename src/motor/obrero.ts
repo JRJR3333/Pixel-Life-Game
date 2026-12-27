@@ -1,0 +1,66 @@
+// Hilo aparte: genera y malla, para que la imagen no se pare.
+import { aspectoDe } from '../arte/puerta.ts';
+import { MUNDO, type Generador } from '../comun/puerta.ts';
+import { BLOQUES, crearGenerador } from '../mundo/puerta.ts';
+import { CON_MARGEN, crearTablas, juntar, mallarZona, nuevoRelieve, tapa, ZONA, type Caras } from './mallar.ts';
+
+/** Una columna de zonas, desde un poco bajo tierra hasta la copa más alta; si trae zy, solo esa zona. */
+export interface Encargo { id: number; tx: number; tz: number; zy?: number }
+/** datos: los cubos de la zona, o un solo número si son todos iguales. */
+export interface ZonaHecha { zy: number; datos: Uint8Array | number }
+/**
+ * suelo: altura de la columna más baja. Las alturas de las caras cuentan desde el fondo del mundo.
+ * En una columna entera, las últimas CARAS_TAPA caras de `opaca` son la tapa.
+ */
+export interface Entrega { id: number; ms: number; zonas: ZonaHecha[]; suelo: number; opaca: Caras | null; agua: Caras | null }
+export type AlObrero = { semilla: string } | Encargo;
+
+const cubos = new Uint16Array(CON_MARGEN ** 3), suelo = nuevoRelieve(), copas = nuevoRelieve();
+const tablas = crearTablas(BLOQUES, aspectoDe);
+if (BLOQUES.length > 256) throw new Error('Los cubos se guardan en un byte: no caben más de 256 bloques');
+const CAPA_TAPA = aspectoDe(BLOQUES.find((b) => b.id === 'piedra')!.aspecto).lados;
+
+function sacarDatos(): Uint8Array | number {
+  const d = new Uint8Array(ZONA ** 3), A = CON_MARGEN;
+  let igual = true;
+  for (let y = 0, i = 0; y < ZONA; y++) for (let z = 0; z < ZONA; z++, i += ZONA) {
+    const p = 1 + A * (z + 1 + A * (y + 1));
+    d.set(cubos.subarray(p, p + ZONA), i);
+  }
+  for (let i = 1; i < d.length; i++) if (d[i] !== d[0]) { igual = false; break; }
+  return igual ? d[0] : d;
+}
+
+function hacer(gen: Generador, e: Encargo): Entrega {
+  const antes = performance.now(), A = CON_MARGEN, x0 = e.tx * ZONA - 1, z0 = e.tz * ZONA - 1;
+  const mirar = (r: typeof suelo, conArboles: boolean) => gen.relieve(x0, z0, 1, A, conArboles, r.alturas, r.bloques, r.agua);
+  mirar(suelo, false);
+  let desde = e.zy ?? 0, hasta = e.zy ?? 0, min: number = MUNDO.alto;
+  for (const h of suelo.alturas) min = Math.min(min, h);
+  if (e.zy === undefined) {
+    mirar(copas, true);
+    let max = 0;
+    for (let c = 0; c < A * A; c++) max = Math.max(max, copas.alturas[c], suelo.alturas[c], suelo.agua[c]);
+    desde = Math.max(0, Math.floor((min - 8) / ZONA));
+    hasta = Math.min(MUNDO.alto / ZONA - 1, Math.floor((max - 1) / ZONA));
+  }
+  const zonas: ZonaHecha[] = [], opacas: { caras: Caras | null; y0: number }[] = [], aguas: typeof opacas = [];
+  for (let zy = desde; zy <= hasta; zy++) {
+    const y0 = zy * ZONA;
+    gen.rellenar(x0, y0 - 1, z0, A, cubos);
+    zonas.push({ zy, datos: sacarDatos() });
+    const { opaca, agua } = mallarZona(cubos, suelo.alturas, y0, tablas);
+    opacas.push({ caras: opaca, y0 }); aguas.push({ caras: agua, y0 });
+  }
+  if (e.zy === undefined) opacas.push({ caras: tapa(desde * ZONA, CAPA_TAPA), y0: 0 });
+  return { id: e.id, zonas, suelo: min, opaca: juntar(opacas), agua: juntar(aguas), ms: performance.now() - antes };
+}
+
+let generador: Generador | null = null;
+self.onmessage = (ev: MessageEvent<AlObrero>) => {
+  if ('semilla' in ev.data) { generador = crearGenerador(ev.data.semilla); return; }
+  const r = hacer(generador!, ev.data), pasar: Transferable[] = [];
+  for (const c of [r.opaca, r.agua]) if (c) pasar.push(c.posiciones.buffer, c.datos.buffer);
+  for (const z of r.zonas) if (typeof z.datos !== 'number') pasar.push(z.datos.buffer);
+  (self as unknown as Worker).postMessage(r, pasar);
+};

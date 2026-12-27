@@ -1,0 +1,243 @@
+// Decide qué trozos hacen falta, los encarga y los enseña. Todo lo que se ve son los cubos de verdad: no hay
+// versiones simplificadas, así que nada cambia de forma ni desaparece al acercarse o alejarse.
+import {
+  BufferAttribute, BufferGeometry, Group, Mesh, Sphere, Vector3, type DataArrayTexture, type MeshLambertMaterial,
+} from 'three';
+import { CAPAS, pintarCapas } from '../arte/puerta.ts';
+import { CUBO, MUNDO, type Datos, type EstadoEn, type Punto } from '../comun/puerta.ts';
+import { BLOQUES, crearGenerador } from '../mundo/puerta.ts';
+import { Almacen } from './almacen.ts';
+import type { Ajustes } from './ajustes.ts';
+import { CARAS_TAPA, ZONA, type Caras } from './mallar.ts';
+import { crearMaterial, crearTextura } from './material.ts';
+import type { AlObrero, Entrega } from './obrero.ts';
+
+/** El programa del hilo aparte, metido como texto al construir. */
+declare const CODIGO_OBRERO: string;
+
+/** Una columna de zonas del mundo. */
+interface Trozo {
+  clave: number; tx: number; tz: number;
+  mallas: Group | null;
+  /** Lleva al final las caras que tapan lo hondo mientras no se carga. */
+  tapada: Mesh | null;
+  pedido: boolean;
+  visto: number;
+}
+export interface Terreno {
+  objeto: Group;
+  textura: DataArrayTexture;
+  estadoEn: EstadoEn;
+  nacimiento: Punto;
+  /** Una vez por imagen. */
+  actualizar(p: Punto): void;
+  /** Metros hasta donde se enseña. */
+  verHasta(metros: number): void;
+  /** De 0 (al aire libre) a 1 (bien metido bajo tierra). */
+  hondura(p: Punto): number;
+  /** Metros alrededor del jugador en los que ya no falta nada. */
+  readonly despejado: number;
+  /** De 0 a 1: cuánto se ha cargado de lo que se ve al empezar. */
+  readonly preparado: number;
+  datos(): Datos;
+}
+
+const MAX_CARAS = 1 << 16;
+const MS_POR_IMAGEN = 2; // tiempo para montar lo que entregan los obreros, como poco
+const PARTE_DE_IMAGEN = 0.15; // y como mucho, de lo que tarda una imagen: si va lento, que no se quede atrás
+const POR_OBRERO = 4; // encargos a la vez, para que ninguno espere parado
+const RADIO_HONDO = 3; // columnas alrededor del jugador que se cargan también bajo tierra
+const ANTES = 16; // metros más allá de lo que se ve en los que ya se va cargando
+const DESPUES = 32; // metros más allá de lo que se ve en los que aún se conserva, por si se vuelve atrás
+
+export function crearTerreno(semilla: string, ajustes: Ajustes): Terreno {
+  const objeto = new Group();
+  const textura = crearTextura(pintarCapas(), CAPAS);
+  const material = crearMaterial(textura, false), materialAgua = crearMaterial(textura, true);
+  const almacen = new Almacen(BLOQUES);
+  const pies = crearGenerador(semilla).nacimiento();
+  const nacimiento = { x: (pies.x + 0.5) * CUBO, y: pies.y * CUBO, z: (pies.z + 0.5) * CUBO };
+
+  // Todas las caras son cuadrados: comparten una única lista de esquinas.
+  const esquinas = new Uint32Array(MAX_CARAS * 6);
+  for (let c = 0; c < MAX_CARAS; c++) esquinas.set([0, 1, 2, 0, 2, 3].map((e) => e + c * 4), c * 6);
+  const indice = new BufferAttribute(esquinas, 1);
+
+  const trozos = new Map<number, Trozo>();
+  let vuelta = 0, pendientes: Trozo[] = [], hondas: { t: Trozo; zy: number }[] = [];
+  let x = 0, y = 0, z = 0, ultimaX = NaN, ultimaY = NaN, ultimaZ = NaN, cambio = true;
+  let vista = ajustes.vista, vistaDecidida = vista;
+  let msTrozo = 0, preparado = 0, despejado = 0, anterior = 0;
+
+  // --- Obreros ---
+  const direccion = URL.createObjectURL(new Blob([CODIGO_OBRERO], { type: 'text/javascript' }));
+  const entregas: Entrega[] = [];
+  const encargados = new Map<number, { t: Trozo; zy?: number }>();
+  const pidiendoZona = new Set<string>();
+  let siguiente = 0;
+  let fallo: Error | null = null;
+  const obreros = Array.from({ length: ajustes.obreros }, () => {
+    const hilo = new Worker(direccion), o = { hilo, ocupado: 0 };
+    hilo.onmessage = (ev: MessageEvent<Entrega>) => { o.ocupado--; entregas.push(ev.data); repartir(); };
+    hilo.onerror = (ev) => { fallo = new Error(`Al generar el terreno: ${ev.message}`); };
+    hilo.postMessage({ semilla } satisfies AlObrero);
+    return o;
+  });
+  function repartir(): void {
+    for (;;) {
+      const o = obreros.reduce((a, b) => (b.ocupado < a.ocupado ? b : a));
+      if (o.ocupado >= POR_OBRERO) return;
+      const honda = hondas.shift(), t = honda?.t ?? pendientes.shift();
+      if (!t) return;
+      const id = siguiente++;
+      if (honda) pidiendoZona.add(claveZona(t, honda.zy)); else t.pedido = true;
+      encargados.set(id, { t, zy: honda?.zy });
+      o.ocupado++;
+      o.hilo.postMessage({ id, tx: t.tx, tz: t.tz, zy: honda?.zy } satisfies AlObrero);
+    }
+  }
+  const claveZona = (t: Trozo, zy: number) => `${t.tx},${zy},${t.tz}`;
+
+  // --- Mallas ---
+  function montar(grupo: Group, caras: Caras, mat: MeshLambertMaterial, conTapa = false): Mesh {
+    const g = new BufferGeometry(), p = caras.posiciones, cuantas = p.length / 16;
+    if (cuantas > MAX_CARAS) throw new Error(`Un trozo tiene ${cuantas} caras`);
+    g.setAttribute('position', new BufferAttribute(p, 4));
+    g.setAttribute('dato', new BufferAttribute(caras.datos, 4));
+    g.setIndex(indice);
+    g.setDrawRange(0, cuantas * 6);
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    const medir = p.length - (conTapa ? CARAS_TAPA * 16 : 0); // la tapa solo se ve por dentro de lo demás
+    for (let i = 0; i < medir; i += 4) for (let e = 0; e < 3; e++) {
+      if (p[i + e] < min[e]) min[e] = p[i + e];
+      if (p[i + e] > max[e]) max[e] = p[i + e];
+    }
+    const a = new Vector3(...min), b = new Vector3(...max);
+    g.boundingSphere = new Sphere(a.clone().add(b).multiplyScalar(0.5), a.distanceTo(b) / 2);
+    const m = new Mesh(g, mat);
+    m.scale.setScalar(CUBO);
+    m.castShadow = mat === material;
+    m.receiveShadow = true;
+    m.matrixAutoUpdate = false;
+    m.updateMatrix();
+    grupo.add(m);
+    return m;
+  }
+  function recibir(e: Entrega): void {
+    const { t, zy } = encargados.get(e.id)!;
+    encargados.delete(e.id);
+    msTrozo += (e.ms - msTrozo) * 0.1;
+    if (zy !== undefined) pidiendoZona.delete(claveZona(t, zy));
+    if (trozos.get(t.clave) !== t) return; // ya no hace falta
+    if (!t.mallas) {
+      t.mallas = new Group();
+      t.mallas.matrixAutoUpdate = false;
+      t.mallas.visible = false;
+      objeto.add(t.mallas);
+    }
+    almacen.guardar(t.clave, e.zonas, e.suelo);
+    const opaca = e.opaca && montar(t.mallas, e.opaca, material, zy === undefined);
+    if (e.agua) montar(t.mallas, e.agua, materialAgua);
+    if (zy === undefined) t.tapada = opaca;
+    else if (t.tapada) { // lo hondo ya se ve de verdad
+      t.tapada.geometry.drawRange.count -= CARAS_TAPA * 6;
+      t.tapada = null;
+    }
+    cambio = true;
+  }
+  function soltar(t: Trozo): void {
+    trozos.delete(t.clave);
+    if (!t.mallas) return;
+    objeto.remove(t.mallas);
+    for (const m of t.mallas.children as Mesh[]) {
+      m.geometry.index = null; // es de todas: no se borra con una
+      m.geometry.dispose();
+    }
+    almacen.soltar(t.clave);
+  }
+
+  // --- Qué se ve ---
+  const buscar = (tx: number, tz: number): Trozo => {
+    const clave = Almacen.clave(tx, tz), m = MUNDO.lado / ZONA - 1;
+    let t = trozos.get(clave);
+    if (!t) trozos.set(clave, t = { clave, tx: tx & m, tz: tz & m, mallas: null, tapada: null, pedido: false, visto: 0 });
+    return t;
+  };
+  function enseñar(t: Trozo, tx: number, tz: number): void {
+    const lado = ZONA * CUBO, g = t.mallas!;
+    g.visible = true;
+    if (g.position.x === tx * lado && g.position.z === tz * lado) return;
+    g.position.set(tx * lado, 0, tz * lado);
+    g.updateMatrix();
+    g.updateMatrixWorld(true);
+  }
+
+  function decidir(): void {
+    vuelta++;
+    const px = Math.floor(x / ZONA), py = Math.floor(y / ZONA), pz = Math.floor(z / ZONA);
+    const alcance = Math.ceil((vista + DESPUES) / CUBO / ZONA);
+    const faltan: { t: Trozo; d: number }[] = [];
+    let hechas = 0, total = 0, hueco = vista;
+    for (let k = pz - alcance; k <= pz + alcance; k++) for (let i = px - alcance; i <= px + alcance; i++) {
+      // Metros en horizontal hasta el borde más cercano de la columna; 0 si está dentro.
+      const dx = Math.max(i * ZONA - x, 0, x - (i + 1) * ZONA), dz = Math.max(k * ZONA - z, 0, z - (k + 1) * ZONA);
+      const d = Math.hypot(dx, dz) * CUBO;
+      if (d > vista + DESPUES) continue;
+      if (d > vista + ANTES) { // ni se pide ni se tira
+        const t = trozos.get(Almacen.clave(i, k));
+        if (t) { t.visto = vuelta; if (t.mallas) t.mallas.visible = false; }
+        continue;
+      }
+      const t = buscar(i, k);
+      t.visto = vuelta;
+      if (d < vista) { total++; if (t.mallas) hechas++; else hueco = Math.min(hueco, d); }
+      if (!t.mallas) { if (!t.pedido) faltan.push({ t, d }); continue; }
+      if (d < vista) enseñar(t, i, k); else t.mallas.visible = false;
+    }
+    for (const t of trozos.values()) if (t.visto < vuelta) soltar(t);
+    pendientes = faltan.sort((a, b) => a.d - b.d).map((f) => f.t);
+    preparado = Math.max(preparado, hechas / total);
+    despejado = hueco;
+
+    // Bajo tierra solo se carga lo que rodea al jugador.
+    hondas = [];
+    for (let k = pz - RADIO_HONDO; k <= pz + RADIO_HONDO; k++) for (let i = px - RADIO_HONDO; i <= px + RADIO_HONDO; i++) {
+      const t = buscar(i, k);
+      if (!t.mallas) continue;
+      for (let zy = py - 2; zy <= py + 1; zy++) {
+        if (almacen.falta(t.clave, zy) && !pidiendoZona.has(claveZona(t, zy))) hondas.push({ t, zy });
+      }
+    }
+    repartir();
+  }
+
+  return {
+    objeto, textura, estadoEn: almacen.estadoEn, nacimiento,
+    get preparado() { return preparado; },
+    get despejado() { return despejado; },
+    actualizar(p) {
+      if (fallo) throw fallo;
+      const ahora = performance.now(), limite = ahora + Math.max(MS_POR_IMAGEN, Math.min(100, ahora - anterior) * PARTE_DE_IMAGEN);
+      anterior = ahora;
+      while (entregas.length && performance.now() < limite) recibir(entregas.shift()!);
+      x = p.x / CUBO; y = p.y / CUBO; z = p.z / CUBO;
+      const movido = !(Math.hypot(x - ultimaX, z - ultimaZ) < 8 && Math.abs(y - ultimaY) < 8);
+      if (!movido && !cambio && vistaDecidida - vista < 1) return;
+      vistaDecidida = vista;
+      ultimaX = x; ultimaY = y; ultimaZ = z; cambio = false;
+      decidir();
+    },
+    verHasta(metros) { vista = metros; },
+    hondura(p) {
+      const cx = Math.floor(p.x / CUBO), cz = Math.floor(p.z / CUBO);
+      return Math.min(1, Math.max(0, (almacen.sueloMinimo(cx, cz) - p.y / CUBO - 8) / 12));
+    },
+    datos: () => ({
+      'Zonas en memoria': almacen.zonas,
+      'Trozos a la vista': objeto.children.filter((g) => g.visible).length,
+      'Metros despejados': Math.floor(despejado),
+      'Por cargar': pendientes.length + encargados.size,
+      'Generar un trozo': `${msTrozo.toFixed(0)} ms`,
+    }),
+  };
+}
