@@ -2,9 +2,12 @@
 import { build } from 'esbuild';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
+const comun = { bundle: true, minify: true, target: 'es2022', write: false, logLevel: 'warning', legalComments: 'none' };
+// El hilo que genera el terreno va dentro del juego, como texto.
+const obrero = await build({ ...comun, entryPoints: ['src/motor/obrero.ts'], format: 'iife' });
 const { outputFiles } = await build({
-  entryPoints: ['src/motor/arranque.ts'], bundle: true, minify: true, target: 'es2022', format: 'esm',
-  write: false, logLevel: 'warning', legalComments: 'none',
+  ...comun, entryPoints: ['src/motor/arranque.ts'], format: 'esm',
+  define: { CODIGO_OBRERO: JSON.stringify(obrero.outputFiles[0].text) },
 });
 const codigo = outputFiles[0].text.replaceAll('</script', '<\\/script');
 const pagina = await readFile('src/motor/index.html', 'utf8');

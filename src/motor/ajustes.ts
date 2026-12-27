@@ -10,12 +10,18 @@ export interface Ajustes {
   sombras: number;
   /** Metros a los que la niebla empieza y tapa del todo. */
   niebla: [number, number];
+  /** Metros hasta donde se ve el terreno. */
+  vista: number;
+  /** Cuánto dura el detalle: un trozo se parte si está a menos de esto por su lado. */
+  detalle: number;
+  /** Hilos que generan terreno. */
+  obreros: number;
   /** Segundos como mucho que avanza el juego en una imagen. */
   pasoMaximo: number;
 }
 
-const ORDENADOR: Ajustes = { nitidezMaxima: 2, nitidezMinima: 1, sombras: 2048, niebla: [60, 140], pasoMaximo: 0.1 };
-const MOVIL: Ajustes = { ...ORDENADOR, nitidezMaxima: 1.5, sombras: 1024, niebla: [40, 100] };
+const ORDENADOR: Ajustes = { nitidezMaxima: 2, nitidezMinima: 1, sombras: 2048, niebla: [220, 480], vista: 512, detalle: 2.2, obreros: 3, pasoMaximo: 0.1 };
+const MOVIL: Ajustes = { ...ORDENADOR, nitidezMaxima: 1.5, sombras: 1024, niebla: [110, 245], vista: 256, detalle: 1.5, obreros: 2 };
 
 export const elegirAjustes = (tactil: boolean): Ajustes => (tactil ? MOVIL : ORDENADOR);
 

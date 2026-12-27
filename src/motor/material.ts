@@ -1,0 +1,50 @@
+// Materiales del terreno: una sola colección de texturas para todos los bloques.
+import {
+  DataArrayTexture, LinearMipmapLinearFilter, MeshLambertMaterial, NearestFilter, RepeatWrapping, RGBAFormat, SRGBColorSpace,
+} from 'three';
+
+const PUNTOS = 32;
+
+export function crearTextura(pintadas: Uint8Array, capas: number): DataArrayTexture {
+  if (pintadas.length !== PUNTOS * PUNTOS * 4 * capas) throw new Error('Las texturas no miden lo que dicen sus capas');
+  const t = new DataArrayTexture(pintadas as Uint8Array<ArrayBuffer>, PUNTOS, PUNTOS, capas);
+  t.format = RGBAFormat;
+  t.colorSpace = SRGBColorSpace;
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.magFilter = NearestFilter;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** Vértices sin normal ni uv: salen de la cara y de la posición, así que casan entre zonas. */
+export function crearMaterial(textura: DataArrayTexture, agua: boolean): MeshLambertMaterial {
+  const m = new MeshLambertMaterial({ transparent: agua, depthWrite: !agua });
+  m.customProgramCacheKey = () => (agua ? 'terreno-agua' : 'terreno');
+  m.onBeforeCompile = (s) => {
+    s.uniforms.capas = { value: textura };
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute vec4 dato;
+varying vec2 vTex;
+flat varying vec3 vDato;
+const vec3 NORMALES[6] = vec3[6](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1));`)
+      .replace('#include <beginnormal_vertex>', 'int cara = int(dato.y + 0.5);\nvec3 objectNormal = NORMALES[cara];')
+      .replace('#include <begin_vertex>', `vec3 transformed = position;
+vTex = (cara < 2 ? position.zy : cara < 4 ? position.xz : position.xy) / 4.0;
+vDato = vec3(dato.x, dato.z, dato.w / 255.0);
+${agua ? 'if (cara == 2) transformed.y -= 0.2;' : ''}`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform highp sampler2DArray capas;
+varying vec2 vTex;
+flat varying vec3 vDato;
+const float LUZ[5] = float[5](0.06, 0.22, 0.6, 1.0, 1.0);`)
+      .replace('#include <map_fragment>', `diffuseColor.rgb *= texture(capas, vec3(vTex, vDato.x)).rgb * LUZ[int(vDato.y + 0.5)];
+${agua ? 'diffuseColor.a = vDato.z;' : ''}`)
+      .replace('#include <emissivemap_fragment>', 'if (vDato.y > 3.5) totalEmissiveRadiance += diffuseColor.rgb;');
+  };
+  return m;
+}

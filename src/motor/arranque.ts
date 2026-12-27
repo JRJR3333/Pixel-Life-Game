@@ -1,12 +1,15 @@
 // Arranque y bucle. Une las áreas: es el único sitio que las conoce a todas.
 import { PCFShadowMap, WebGLRenderer } from 'three';
 import { CUBO } from '../comun/puerta.ts';
-import { crearJugador } from '../jugador/puerta.ts';
+import { crearJugador, type Jugador } from '../jugador/puerta.ts';
 import { elegirAjustes, LADO_MUNDO } from './ajustes.ts';
 import { crearCalidad } from './calidad.ts';
 import { crearEscena } from './escena.ts';
 import { crearMedidas } from './medidas.ts';
-import { estadoEn, nacimiento } from './pista.ts';
+import { crearTerreno } from './terreno.ts';
+
+/** Provisional: cada partida tendrá la suya cuando se pueda guardar. */
+const SEMILLA = 'pixel-life';
 
 const por = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -25,26 +28,37 @@ function arrancar() {
   dibujante.shadowMap.enabled = ajustes.sombras > 0;
   dibujante.shadowMap.type = PCFShadowMap;
 
-  const { escena, texturas, seguir } = crearEscena(ajustes);
-  const jugador = crearJugador({
-    estadoEn, lienzo, interfaz: por('interfaz'), nacimiento, lado: LADO_MUNDO * CUBO,
-  });
-  escena.add(jugador.figura);
-  // Todo preparado antes de jugar, para que no haya un tirón la primera vez que se ve cada cosa.
-  seguir(jugador.posicion);
-  dibujante.compile(escena, jugador.camara);
-  for (const t of texturas) dibujante.initTexture(t);
+  const { escena, seguir } = crearEscena(ajustes);
+  const terreno = crearTerreno(SEMILLA, ajustes);
+  escena.add(terreno.objeto);
+  dibujante.initTexture(terreno.textura);
+  let jugador: Jugador | null = null;
+  const cargando = por('cargando');
+  /** Cuando ya hay suelo bajo los pies. */
+  const empezar = (): Jugador => {
+    const j = crearJugador({
+      estadoEn: terreno.estadoEn, lienzo, interfaz: por('interfaz'), nacimiento: terreno.nacimiento, lado: LADO_MUNDO * CUBO,
+    });
+    escena.add(j.figura);
+    // Todo preparado antes de jugar, para que no haya un tirón la primera vez que se ve cada cosa.
+    seguir(j.posicion);
+    dibujante.compile(escena, j.camara);
+    cargando.hidden = true;
+    return j;
+  };
   const calidad = crearCalidad(Math.min(devicePixelRatio, ajustes.nitidezMaxima), ajustes.nitidezMinima);
 
-  let msJugador = 0, msDibujo = 0;
+  let msJugador = 0, msTerreno = 0, msDibujo = 0;
   const medidas = crearMedidas(document.body, () => ({
     Jugador: `${msJugador.toFixed(1)} ms`,
+    Terreno: `${msTerreno.toFixed(1)} ms`,
     'Dibujar (procesador)': `${msDibujo.toFixed(1)} ms`,
     Triángulos: dibujante.info.render.triangles,
     'Órdenes de dibujo': dibujante.info.render.calls,
     Nitidez: dibujante.getPixelRatio(),
     Pantalla: `${lienzo.width} × ${lienzo.height}`,
-    ...jugador.datos(),
+    ...terreno.datos(),
+    ...jugador?.datos(),
   }));
 
   const ajustar = () => {
@@ -62,15 +76,24 @@ function arrancar() {
     try {
       const ms = anterior ? ahora - anterior : 0;
       anterior = ahora;
+      if (!jugador) {
+        terreno.actualizar(terreno.nacimiento);
+        cargando.textContent = `Preparando el mundo: ${Math.floor(terreno.preparado * 100)} %`;
+        if (terreno.preparado < 1) return;
+        jugador = empezar();
+      }
       if (calidad.anotar(ms)) ajustar();
       const a = performance.now();
       jugador.avanzar(Math.min(ms / 1000, ajustes.pasoMaximo));
       const b = performance.now();
+      terreno.actualizar(jugador.posicion);
+      const t = performance.now();
       seguir(jugador.posicion);
       dibujante.render(escena, jugador.camara);
       const c = performance.now();
       msJugador += (b - a - msJugador) * 0.05;
-      msDibujo += (c - b - msDibujo) * 0.05;
+      msTerreno += (t - b - msTerreno) * 0.05;
+      msDibujo += (c - t - msDibujo) * 0.05;
       if (ms) medidas.anotar(ms, ahora);
     } catch (error) {
       dibujante.setAnimationLoop(null);
