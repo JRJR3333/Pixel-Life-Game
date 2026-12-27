@@ -21,12 +21,23 @@ const vista = (g: ReturnType<typeof crearGenerador>, x: number, z: number, paso:
 const estado = (b: number) => BLOQUES[b].estado;
 
 test('fichas: heredan y los errores dicen dónde están', () => {
-  assert.deepEqual(componer({ a: { estado: 'solido', aspecto: 'raro' }, arcilla: { hereda: 'a' } })[1],
-    { id: 'arcilla', estado: Estado.solido, aspecto: 'arcilla' });
+  assert.deepEqual(componer({ a: { estado: 'solido', aspecto: 'raro', golpes: 3 }, arcilla: { hereda: 'a' } })[1],
+    { id: 'arcilla', estado: Estado.solido, aspecto: 'arcilla', golpes: 3, suelta: 'arcilla' });
   assert.throws(() => componer({ a: { hereda: 'b' } }), /a\.hereda.*«b»/);
   assert.throws(() => componer({ a: { hereda: 'b' }, b: { hereda: 'a' } }), /círculo/);
   assert.throws(() => componer({ a: {} }), /a\.estado/);
+  assert.throws(() => componer({ a: { estado: 'solido' } }), /a\.golpes/);
+  assert.throws(() => componer({ a: { estado: 'solido', golpes: 201 } }), /a\.golpes/);
+  assert.throws(() => componer({ a: { estado: 'solido', golpes: 1, suelta: 'b' } }), /a\.suelta.*«b»/);
   assert.equal(BLOQUES[0].estado, Estado.aire);
+});
+
+test('se rompen los sólidos menos el fondo, y lo que sueltan se puede poner y romper', () => {
+  for (const b of BLOQUES) {
+    assert.equal(b.golpes !== null, b.estado === Estado.solido && b.id !== 'roca_fondo', b.id);
+    if (b.golpes === null) assert.equal(b.suelta, null, b.id);
+    else assert.ok(BLOQUES.find((s) => s.id === b.suelta)!.golpes, b.id);
+  }
 });
 
 test('la misma semilla da el mismo mundo en cualquier orden, y otra semilla da otro', () => {
