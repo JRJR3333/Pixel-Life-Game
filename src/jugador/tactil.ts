@@ -33,6 +33,11 @@ export class Tactil {
     const saltar = boton(this.raiz, 'ju-saltar', 'Saltar');
     this.agachar = boton(this.raiz, 'ju-agachar', 'Agachar');
     const signal = this.fin.signal;
+    // Sin esto, Safari toma el doble toque por selección de texto y saca su lupa encima del juego.
+    // Aquí dentro todo va con eventos pointer, que siguen llegando; un botón con «click» dejaría de funcionar.
+    for (const t of ['touchstart', 'touchend'] as const) {
+      this.raiz.addEventListener(t, (ev) => { if (ev.cancelable) ev.preventDefault(); }, { signal, passive: false });
+    }
     const alSoltar = (el: HTMLElement, f: (ev: PointerEvent) => void) => {
       for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(t, f, { signal });
     };
