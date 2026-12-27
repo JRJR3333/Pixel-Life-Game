@@ -54,7 +54,7 @@ function arrancar(cambios: Cambios) {
   /** Cuando ya está cargado todo lo que se ve. */
   const empezar = (): Jugador => {
     const j = crearJugador({
-      estadoEn: terreno.estadoEn, relieve: terreno.relieve, lienzo, interfaz: por('interfaz'), nacimiento: despejar(terreno), lado: LADO_MUNDO * CUBO,
+      estadoEn: terreno.estadoEn, relieve: terreno.relieve, cubos: terreno.cubos, lienzo, interfaz: por('interfaz'), nacimiento: despejar(terreno), lado: LADO_MUNDO * CUBO,
     });
     escena.add(j.figura);
     // Todo preparado antes de jugar, para que no haya un tirón la primera vez que se ve cada cosa.
