@@ -3,6 +3,7 @@ import { PCFShadowMap, WebGLRenderer } from 'three';
 import { CUBO } from '../comun/puerta.ts';
 import { crearJugador } from '../jugador/puerta.ts';
 import { elegirAjustes, LADO_MUNDO } from './ajustes.ts';
+import { crearCalidad } from './calidad.ts';
 import { crearEscena } from './escena.ts';
 import { crearMedidas } from './medidas.ts';
 import { estadoEn, nacimiento } from './pista.ts';
@@ -24,11 +25,16 @@ function arrancar() {
   dibujante.shadowMap.enabled = ajustes.sombras > 0;
   dibujante.shadowMap.type = PCFShadowMap;
 
-  const { escena, seguir } = crearEscena(ajustes);
+  const { escena, texturas, seguir } = crearEscena(ajustes);
   const jugador = crearJugador({
     estadoEn, lienzo, interfaz: por('interfaz'), nacimiento, lado: LADO_MUNDO * CUBO,
   });
   escena.add(jugador.figura);
+  // Todo preparado antes de jugar, para que no haya un tirón la primera vez que se ve cada cosa.
+  seguir(jugador.posicion);
+  dibujante.compile(escena, jugador.camara);
+  for (const t of texturas) dibujante.initTexture(t);
+  const calidad = crearCalidad(Math.min(devicePixelRatio, ajustes.nitidezMaxima), ajustes.nitidezMinima);
 
   let msJugador = 0, msDibujo = 0;
   const medidas = crearMedidas(document.body, () => ({
@@ -36,12 +42,13 @@ function arrancar() {
     'Dibujar (procesador)': `${msDibujo.toFixed(1)} ms`,
     Triángulos: dibujante.info.render.triangles,
     'Órdenes de dibujo': dibujante.info.render.calls,
+    Nitidez: dibujante.getPixelRatio(),
     Pantalla: `${lienzo.width} × ${lienzo.height}`,
     ...jugador.datos(),
   }));
 
   const ajustar = () => {
-    dibujante.setPixelRatio(Math.min(devicePixelRatio, ajustes.nitidezMaxima));
+    dibujante.setPixelRatio(Math.min(devicePixelRatio, calidad.nitidez));
     dibujante.setSize(innerWidth, innerHeight, false);
   };
   addEventListener('resize', ajustar);
@@ -55,6 +62,7 @@ function arrancar() {
     try {
       const ms = anterior ? ahora - anterior : 0;
       anterior = ahora;
+      if (calidad.anotar(ms)) ajustar();
       const a = performance.now();
       jugador.avanzar(Math.min(ms / 1000, ajustes.pasoMaximo));
       const b = performance.now();
