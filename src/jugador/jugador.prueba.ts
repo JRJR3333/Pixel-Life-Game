@@ -10,7 +10,7 @@ import { Mochila } from './mochila.ts';
 import { Constantes } from './constantes.ts';
 import { Suelo } from './suelo.ts';
 import { DobleToque } from './mandos.ts';
-import { FICHA_CAMARA, FICHA_CONTROLES, FICHA_JUGADOR, FICHA_MANOS, FICHA_MAPA, FICHA_MOCHILA, FICHA_NADAR, FICHA_SUELO, FICHA_VIDA, leerFicha, TECLAS } from './fichas.ts';
+import { FICHA_CAMARA, FICHA_CONTROLES, FICHA_JUGADOR, FICHA_MANOS, FICHA_MAPA, FICHA_MOCHILA, FICHA_NADAR, FICHA_SUELO, FICHA_VIDA, FICHA_VOLAR, leerFicha, TECLAS } from './fichas.ts';
 
 const nada: Intencion = { adelante: 0, lado: 0, correr: false, saltar: false, agachar: false };
 const adelante = { ...nada, adelante: 1 };
@@ -23,7 +23,7 @@ const andar = (c: Cuerpo, q: Intencion, s: number, giro = 0) => {
 const nuevo = (m: EstadoEn, y = 0) => { const c = new Cuerpo(m, { x: 0.1, y, z: 0.1 }); andar(c, nada, 0.1); return c; };
 
 test('las fichas están dentro de sus límites y ninguna tecla se repite', () => {
-  leerFicha('jugador', FICHA_JUGADOR); leerFicha('camara', FICHA_CAMARA); leerFicha('controles', FICHA_CONTROLES); leerFicha('mapa', FICHA_MAPA); leerFicha('manos', FICHA_MANOS); leerFicha('mochila', FICHA_MOCHILA); leerFicha('nadar', FICHA_NADAR); leerFicha('vida', FICHA_VIDA); leerFicha('suelo', FICHA_SUELO);
+  leerFicha('jugador', FICHA_JUGADOR); leerFicha('camara', FICHA_CAMARA); leerFicha('controles', FICHA_CONTROLES); leerFicha('mapa', FICHA_MAPA); leerFicha('manos', FICHA_MANOS); leerFicha('mochila', FICHA_MOCHILA); leerFicha('nadar', FICHA_NADAR); leerFicha('volar', FICHA_VOLAR); leerFicha('vida', FICHA_VIDA); leerFicha('suelo', FICHA_SUELO);
   assert.throws(() => leerFicha('x', { salto: { valor: 99, min: 1, max: 8, unidad: 'cubos' } }), /x, salto: 99/);
   const todas = Object.values(TECLAS).flat();
   assert.equal(new Set(todas).size, todas.length);
@@ -333,4 +333,32 @@ test('la mochila saca lo que se pide o nada, y los útiles se gastan con el uso'
   assert.ok(!m.desgastar(2)); 
   const otra = new Mochila(); otra.deTexto(m.aTexto(), () => true);
   assert.ok(otra.desgastar(2) && otra.enMano === null);
+});
+
+test('volar atraviesa cubos y, al dejarlo, no se queda dentro de nada', () => {
+  const c = nuevo(suelo);
+  c.vuela = true;
+  andar(c, { ...nada, agachar: true }, 0.05); // baja y se mete en el suelo
+  assert.ok(c.pos.y < 0.3 && !c.enSuelo);
+  andar(c, { ...adelante, saltar: true }, 1);
+  assert.ok(c.pos.y > 7 && c.pos.z < -7);
+  c.vuela = false; c.pos.y = -2;
+  assert.ok(c.desatascar());
+  assert.equal(c.pos.y, 0);
+});
+
+test('al aparecer donde hay un árbol se pone al lado, y si la zona no ha llegado, espera', () => {
+  const tronco: EstadoEn = (x, y, z) => (y < 0 || (Math.abs(x) < 3 && Math.abs(z) < 3 && y < 60) ? Estado.solido : Estado.aire);
+  const c = new Cuerpo(tronco, { x: 0.1, y: 0, z: 0.1 });
+  assert.ok(c.desatascar(() => 0));
+  assert.equal(c.pos.y, 0); assert.ok(Math.hypot(c.pos.x, c.pos.z) > 0.7 && c.cabe(c.pos.x, 0, c.pos.z));
+  assert.equal(new Cuerpo((x) => (x > 0 ? Estado.sinCargar : Estado.aire), { x: 0.1, y: 5, z: 0.1 }).desatascar(), false);
+});
+
+test('correr ×5 va cinco veces más rápido y sin daño no baja nada', () => {
+  const c = nuevo(suelo); c.veloz = 5; andar(c, { ...adelante, correr: true }, 2);
+  assert.ok(Math.abs(Math.hypot(c.vel.x, c.vel.z) - 30) < 0.1);
+  const v = new Constantes(); v.intocable = true; v.herir(500, 'un lobo');
+  for (let i = 0; i < 9000; i++) v.avanzar(1, -40, 0);
+  assert.deepEqual([v.vida, v.hambre, v.sed], [100, 100, 100]);
 });

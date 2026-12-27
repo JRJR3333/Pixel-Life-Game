@@ -1,6 +1,6 @@
 // Puerta del área 3: es lo único que las demás áreas usan de esta carpeta.
 import { Group, type Object3D, type PerspectiveCamera } from 'three';
-import { CUBO, type Cubos, type Datos, type Entorno, type EstadoEn, type Punto, type Util, type Vista } from '../comun/puerta.ts';
+import { CUBO, type Cubos, type Datos, type Entorno, type EstadoEn, type Punto, type Truco, type Util, type Vista } from '../comun/puerta.ts';
 import { cargarAjustes, guardarAjustes } from './ajustes.ts';
 import { Barra } from './barra.ts';
 import { Camara } from './camara.ts';
@@ -19,6 +19,8 @@ import { Minimapa } from './minimapa.ts';
 import { Recuerdo } from './recuerdo.ts';
 import { Tactil } from './tactil.ts';
 import { Teclado } from './teclado.ts';
+import { PanelPruebas } from './pruebas.ts';
+import { enSuelo, trucosDeJugador } from './trucos.ts';
 import { Vivir } from './vivir.ts';
 
 export interface OpcionesJugador {
@@ -75,7 +77,7 @@ export function crearJugador(op: OpcionesJugador): Jugador {
   enEscena.add(figura.grupo);
   let tactil = matchMedia('(pointer: coarse)').matches;
   let jugando = false, vertical = false, aceptaVertical = false;
-  let panel: 'mapa' | 'cuaderno' | null = null; // el que tapa el juego, además de la pausa
+  let panel: 'mapa' | 'cuaderno' | 'pruebas' | null = null; // el que tapa el juego, además de la pausa
   let recolocar = false; // ha aparecido en un sitio que puede no haber cargado
   const ajustes = cargarAjustes();
 
@@ -93,6 +95,7 @@ export function crearJugador(op: OpcionesJugador): Jugador {
     interfaz.raiz.classList.toggle('ju-con-dedos', tactil);
     pantalla.raiz.hidden = !jugando || !tactil;
     if (trabajo) trabajo.barra.raiz.hidden = !jugando;
+    if (pruebas) pruebas.panel.hidden = panel !== 'pruebas' || vertical;
     vivir?.mostrar(jugando, panel === 'cuaderno' && !vertical);
   };
   const ponerJugando = (si: boolean) => {
@@ -116,6 +119,32 @@ export function crearJugador(op: OpcionesJugador): Jugador {
     mapa.abrir();
   };
   const abrirBolsa = () => { if (vivir && jugando) vivir.abrirBolsa(); };
+  const ir = (p: Punto, giro?: number) => {
+    colocar(p);
+    if (giro !== undefined) { mandos.giro = giro; mandos.mirada = 0; }
+    trabajo?.manos.cortar();
+    seguir();
+  };
+  const abrirPruebas = () => {
+    if (!pruebas || !vivir || !op.entorno) return;
+    panel = 'pruebas';
+    const entorno = op.entorno;
+    const mios = trucosDeJugador({
+      entorno, cuerpo, constantes: vivir.constantes, mochila, bloques: BLOQUES, utiles: op.utiles ?? [], nacimiento: op.nacimiento,
+      nombre: vivir.cosas.nombre, icono: vivir.cosas.dibujo, romperDeUnGolpe: vivir.deUnGolpe, ir,
+      recolocar: () => { recolocar = true; },
+      elegirEnMapa: () => {
+        if (!mapa) return;
+        panel = 'mapa';
+        mapa.abrir((x, z) => ir({ x, y: enSuelo(entorno, x, z), z }));
+        pintar();
+      },
+    });
+    // Dar objetos es una lista larga: va al final.
+    const dar = (t: Truco) => t.grupo === 'Dar objetos';
+    pruebas.abrir([...mios.filter((t) => !dar(t)), ...entorno.trucos?.() ?? [], ...mios.filter(dar)]);
+    pintar();
+  };
   const vista = () => {
     camara.tercera = ajustes.tercera = !camara.tercera;
     guardarAjustes(ajustes);
@@ -138,6 +167,7 @@ export function crearJugador(op: OpcionesJugador): Jugador {
   op.interfaz.append(marco);
   const interfaz = new Interfaz(marco, ajustes, {
     bolsa: op.entorno && op.cubos ? abrirBolsa : undefined,
+    pruebas: op.entorno?.trucos && op.cubos ? abrirPruebas : undefined,
     seguir,
     pausa,
     vista,
@@ -164,6 +194,8 @@ export function crearJugador(op: OpcionesJugador): Jugador {
     renacer: () => { colocar(op.nacimiento); trabajo?.manos.cortar(); },
   }) : null;
   vivir?.deGuardado(guardado, existe);
+  const pruebas = vivir && op.entorno?.trucos ? new PanelPruebas(interfaz.raiz, seguir) : null;
+  const dejarDeLlevar = pruebas && op.entorno?.sucesos.escuchar('llevar', ({ en }) => ir({ ...en }));
 
   const trabajo = op.cubos ? crearTrabajo(op.cubos) : null;
   function crearTrabajo(cubos: Cubos) {
@@ -233,9 +265,13 @@ export function crearJugador(op: OpcionesJugador): Jugador {
   const cadaPoco = setInterval(() => { if (jugando) guardar(); }, 2000);
   addEventListener('pagehide', guardar, { signal: fin.signal });
 
+  const tocaAlguien = (p: Punto) => [0.1, 1].some((y) =>
+    !!op.entorno?.vida?.ocupa({ x: Math.floor(p.x / CUBO), y: Math.floor((p.y + y) / CUBO), z: Math.floor(p.z / CUBO) }));
   const paso = () => {
     if (recolocar) {
-      if (!cuerpo.desatascar()) return;
+      if (cuerpo.vuela) recolocar = false;
+      else if (!cuerpo.desatascar(op.entorno?.sueloEn, (p) => tocaAlguien(p))) { vivir?.decir('Cargando el sitio…', 1.5); return; }
+      Object.assign(antes, cuerpo.pos);
       recolocar = false;
     }
     antes.x = cuerpo.pos.x; antes.y = cuerpo.pos.y; antes.z = cuerpo.pos.z;
@@ -300,7 +336,7 @@ export function crearJugador(op: OpcionesJugador): Jugador {
       jugando = false;
       guardar(); clearInterval(cadaPoco);
       fin.abort(); observador.disconnect();
-      teclado.destruir(); pantalla.destruir(); mapa?.destruir(); trabajo?.destruir(); vivir?.destruir(); interfaz.destruir(); figura.destruir(); marco.remove();
+      teclado.destruir(); pantalla.destruir(); mapa?.destruir(); trabajo?.destruir(); vivir?.destruir(); pruebas?.destruir(); dejarDeLlevar?.(); interfaz.destruir(); figura.destruir(); marco.remove();
     },
   };
 }

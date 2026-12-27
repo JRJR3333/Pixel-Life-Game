@@ -14,13 +14,16 @@ export class Constantes {
   /** Lo último que ha hecho daño; se enseña al morir. */
   causa = '';
 
+  /** Ajuste de desarrollador: ni daño ni hambre. No se guarda. */
+  intocable = false;
+
   get muerto(): boolean { return this.vida <= 0; }
   /** -1 si pasa frío hasta hacerse daño, 1 si pasa calor, 0 si está bien. */
   get malestar(): -1 | 0 | 1 { return this.cuerpo < this.ficha.frio ? -1 : this.cuerpo > this.ficha.calor ? 1 : 0; }
 
   /** ambiente: grados del sitio. abrigo: grados que da lo que se lleva; protege del frío y no da calor. */
   avanzar(dt: number, ambiente: number, abrigo: number): void {
-    if (this.muerto) return;
+    if (this.muerto || this.intocable) return;
     const f = this.ficha;
     this.hambre = Math.max(0, this.hambre - (dt / (f.hambre * 60)) * 100);
     this.sed = Math.max(0, this.sed - (dt / (f.sed * 60)) * 100);
@@ -35,7 +38,7 @@ export class Constantes {
   }
 
   herir(cuanto: number, causa: string): void {
-    if (this.muerto || !(cuanto > 0)) return;
+    if (this.muerto || this.intocable || !(cuanto > 0)) return;
     this.vida = Math.max(0, this.vida - cuanto);
     this.causa = causa;
   }

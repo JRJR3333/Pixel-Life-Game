@@ -78,7 +78,7 @@ export class Interfaz {
   private readonly vivir: boolean;
 
   /** bolsa: abre el panel de fabricar; sin ella no hay botón. */
-  constructor(padre: HTMLElement, ajustes: Ajustes, hace: { bolsa?(): void; seguir(): void; pausa(): void; vista(): void; cambio(): void; enVertical(): void }) {
+  constructor(padre: HTMLElement, ajustes: Ajustes, hace: { bolsa?(): void; pruebas?(): void; seguir(): void; pausa(): void; vista(): void; cambio(): void; enVertical(): void }) {
     this.vivir = !!hace.bolsa;
     this.estilo = document.createElement('style');
     this.estilo.textContent = ESTILO;
@@ -102,6 +102,7 @@ export class Interfaz {
     this.titulo = nodo(caja, 'h2', '', 'Pixel Life Game');
     this.seguir = boton(caja, 'ju-seguir', 'Jugar');
     this.seguir.addEventListener('click', hace.seguir);
+    if (hace.pruebas) boton(caja, '', 'Pruebas').addEventListener('click', hace.pruebas);
     this.ayuda = nodo(caja, 'p', '');
     const sens = nodo(nodo(caja, 'label', '', 'Sensibilidad al mirar'), 'input', '');
     Object.assign(sens, { type: 'range', min: '0.3', max: '3', step: '0.1', value: String(ajustes.sensibilidad) });
