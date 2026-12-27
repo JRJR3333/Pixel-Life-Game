@@ -362,3 +362,13 @@ test('correr ×5 va cinco veces más rápido y sin daño no baja nada', () => {
   for (let i = 0; i < 9000; i++) v.avanzar(1, -40, 0);
   assert.deepEqual([v.vida, v.hambre, v.sed], [100, 100, 100]);
 });
+
+test('la caída tras aparecer o dejar de volar no hace daño, y la siguiente sí', () => {
+  const cae = (c: Cuerpo) => { let golpe = 0; for (let i = 0; i < 300; i++) { c.avanzar(nada, 0); golpe = Math.max(golpe, c.golpe); } return golpe; };
+  const c = new Cuerpo(suelo, { x: 0.1, y: 20, z: 0.1 });
+  assert.equal(cae(c), 0);
+  c.pos.y = 20; c.enSuelo = false; assert.ok(cae(c) > 20);
+  c.vuela = true; andar(c, { ...nada, saltar: true }, 2); c.vuela = false;
+  assert.ok(c.pos.y > 10); assert.equal(cae(c), 0);
+  c.pos.y = 20; c.enSuelo = false; assert.ok(cae(c) > 20);
+});

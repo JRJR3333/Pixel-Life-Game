@@ -60,7 +60,7 @@ export function trucosDeJugador(m: MediosTrucos): TrucoDibujado[] {
     { id: 'llenar', grupo: 'Jugador', nombre: 'Llenar vida, hambre y sed', usar() { constantes.revivir(); return 'Todo lleno'; } },
     {
       id: 'dar', grupo: 'Dar objetos', nombre: `Bloques de ${DE_GOLPE} en ${DE_GOLPE}, útiles de uno en uno`,
-      opciones: [...m.utiles.filter((u) => !bloques.some((b) => b.id === u.id)), ...bloques.filter((b) => b.estado !== Estado.aire)]
+      opciones: [...m.utiles.filter((u) => !bloques.some((b) => b.id === u.id)), ...bloques.filter(seDa)]
         .map(({ id }) => ({ id, nombre: m.nombre(id) })),
       dibujo: (id) => m.icono(id),
       usar(id) {
@@ -71,5 +71,8 @@ export function trucosDeJugador(m: MediosTrucos): TrucoDibujado[] {
     { id: 'vaciar', grupo: 'Dar objetos', nombre: 'Vaciar la mochila', usar() { mochila.vaciar(); return 'Mochila vacía'; } },
   ];
 }
+
+/** Los niveles del agua y de la lava son bloques aparte y sin dibujo propio: solo se da el lleno. */
+const seDa = (b: Bloque): boolean => b.estado === Estado.solido || (b.estado === Estado.liquido && b.id === b.aspecto);
 
 export const enSuelo = (entorno: Entorno, x: number, z: number): number => entorno.sueloEn(Math.floor(x / CUBO), Math.floor(z / CUBO)) * CUBO;
