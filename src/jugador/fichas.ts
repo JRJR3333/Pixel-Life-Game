@@ -22,8 +22,15 @@ export const FICHA_CAMARA = {
   campo: e(70, 50, 100, 'grados'),
   distancia: e(3, 1, 6, 'm'),
   altura: e(0.45, 0, 1, 'm sobre los ojos, en tercera persona'),
+  suavidad: e(11, 4, 30, '1/s'), // lo rápido que la vista alcanza al cuerpo al subir o bajar escalones
   distanciaMinima: e(0.9, 0.5, 2, 'm'), // más cerca que esto, pasa a primera persona
   ojos: e(0.13, 0.1, 0.4, 'm bajo la coronilla'),
+};
+
+export const FICHA_MAPA = {
+  lado: e(104, 64, 200, 'puntos, y también metros que enseña'),
+  porSegundo: e(4, 1, 10, 'dibujos por segundo'),
+  descubre: e(96, 50, 200, 'm alrededor del jugador'),
 };
 
 export type Ficha = Record<string, Estadistica>;
@@ -42,7 +49,7 @@ export function leerFicha<F extends Ficha>(nombre: string, ficha: F): Valores<F>
   return salida;
 }
 
-export type Tecla = 'adelante' | 'atras' | 'izquierda' | 'derecha' | 'saltar' | 'agachar' | 'vista';
+export type Tecla = 'adelante' | 'atras' | 'izquierda' | 'derecha' | 'saltar' | 'agachar' | 'vista' | 'mapa';
 
 /** Qué tecla lanza cada acción. Sin Ctrl ni F5: se los queda el navegador. */
 export const TECLAS: Record<Tecla, string[]> = {
@@ -53,6 +60,7 @@ export const TECLAS: Record<Tecla, string[]> = {
   saltar: ['Space'],
   agachar: ['ShiftLeft', 'ShiftRight'],
   vista: ['KeyV'],
+  mapa: ['KeyM'],
 };
 
 /** Tacto de los controles. */

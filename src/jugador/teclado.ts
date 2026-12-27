@@ -61,6 +61,7 @@ export class Teclado {
       this.avisos.usado(false);
       this.pulsadas.add(accion);
       if (accion === 'vista') this.avisos.vista();
+      if (accion === 'mapa') { this.avisos.mapa(); return; }
       if (accion === 'adelante' && this.doble.toque(ev.timeStamp)) this.corre = true;
     } else {
       this.pulsadas.delete(accion);

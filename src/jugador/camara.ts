@@ -55,6 +55,9 @@ export class Camara {
     v.updateMatrixWorld();
   }
 
+  /** Cuánto pueden subir los ojos, hasta `max`, sin meterse en el techo. */
+  huecoArriba(x: number, y: number, z: number, max: number): number { return this.libre(x, y, z, 0, 1, 0, max); }
+
   private libre(x: number, y: number, z: number, ax: number, ay: number, az: number, max: number): number {
     let d = 0;
     while (d < max) {
