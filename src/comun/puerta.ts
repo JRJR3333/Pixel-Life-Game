@@ -42,6 +42,22 @@ export interface Bloque {
   estado: Estado;
   /** Ficha de aspecto, en Arte. */
   aspecto: string;
+  /** Golpes a mano para quitarlo, de 1 a 200; null si no se puede quitar. Mientras falte, cuenta como 1. */
+  golpes?: number | null;
+  /** Id del bloque que da al quitarlo; null si no da nada. Mientras falte, se da a sí mismo. */
+  suelta?: string | null;
+}
+
+/** Para ver y cambiar cubos sueltos. Lo da Motor; coordenadas de cubo enteras, y se aplica la vuelta del mundo. */
+export interface Cubos {
+  /** Número de bloque, o -1 si la zona no ha llegado. Fuera del alto del mundo, 0. */
+  bloqueEn(x: number, y: number, z: number): number;
+  /**
+   * Deja `bloque` en ese cubo; con 0 lo quita. `estadoEn` y `bloqueEn` lo ven al momento y el dibujo, unas imágenes después.
+   * Devuelve false, sin cambiar nada, si la zona no ha llegado, no se puede cambiar esa altura (y = 0 y fuera del mundo) o ya había ese bloque.
+   * No mira si se puede quitar ni si estorba a alguien: eso lo decide quien llama, con las fichas de Mundo.
+   */
+  poner(x: number, y: number, z: number, bloque: number): boolean;
 }
 
 /**
