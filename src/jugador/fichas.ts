@@ -18,6 +18,40 @@ export const FICHA_JUGADOR = {
   agarreAire: e(3, 0, 40, '1/s'),
 };
 
+export const FICHA_NADAR = {
+  rapidez: e(2.4, 0.5, 8, 'm/s'),
+  aprisa: e(3.4, 0.5, 8, 'm/s, corriendo'),
+  vertical: e(2.4, 0.5, 6, 'm/s al subir o bucear'),
+  flota: e(1, 0, 3, 'm/s que sube solo, hasta sacar la cabeza'),
+  asoma: e(1.35, 0.8, 1.7, 'm del cuerpo bajo el agua cuando se flota'),
+  agarre: e(4, 1, 20, '1/s'),
+};
+
+/** Vida, hambre, sed y temperatura. */
+export const FICHA_VIDA = {
+  hambre: e(40, 1, 600, 'min de lleno a vacío'),
+  sed: e(20, 1, 600, 'min de lleno a vacío'),
+  dano: e(0.4, 0, 50, 'puntos por segundo, con hambre o sed a cero, frío o calor'),
+  cura: e(0.5, 0, 50, 'puntos por segundo, con hambre y sed por encima de la mitad'),
+  normal: e(37, 36, 38, 'grados del cuerpo'),
+  frio: e(35, 30, 36.5, 'grados del cuerpo desde los que hace daño'),
+  calor: e(39.5, 37.5, 42, 'grados del cuerpo desde los que hace daño'),
+  fresco: e(5, -30, 20, 'grados del sitio: por debajo, el cuerpo se enfría'),
+  calido: e(38, 20, 60, 'grados del sitio: por encima, el cuerpo se calienta'),
+  influye: e(0.2, 0, 1, 'grados del cuerpo por cada grado del sitio'),
+  tarda: e(60, 1, 600, 's en acercarse a la temperatura nueva'),
+  caidaLibre: e(4, 1, 50, 'm que se caen sin hacerse daño'),
+  caidaDano: e(10, 0, 100, 'puntos por cada metro de más'),
+};
+
+export const FICHA_SUELO = {
+  dura: e(20, 1, 120, 'min'),
+  bultos: e(3, 1, 10, 'bultos a la vez'),
+  maximo: e(100, 10, 400, 'cosas sueltas a la vez'),
+  alcance: e(1.4, 0.5, 4, 'm para recogerlo al pasar'),
+  junta: e(1, 0, 4, 'm: dos montones iguales más cerca que esto son uno'),
+};
+
 export const FICHA_CAMARA = {
   campo: e(70, 50, 100, 'grados'),
   distancia: e(3, 1, 6, 'm'),
@@ -37,6 +71,11 @@ export const FICHA_MANOS = {
   alcance: e(4, 2, 8, 'm'),
   golpes: e(4, 1, 10, 'por segundo'),
   poner: e(6, 1, 10, 'cubos por segundo, sin soltar'),
+  pegar: e(2, 0.5, 5, 'golpes por segundo a un ser'),
+  dano: e(5, 1, 100, 'puntos que quita a un ser la mano vacía'),
+  usar: e(0.6, 0.1, 5, 's entre dos bocados o tragos'),
+  mesa: e(3, 1, 10, 'm hasta la mesa para fabricar en ella'),
+  cuenco: e(2, 1, 5, 'veces más que se bebe con cuenco'),
 };
 
 export const FICHA_MOCHILA = {
@@ -60,7 +99,7 @@ export function leerFicha<F extends Ficha>(nombre: string, ficha: F): Valores<F>
   return salida;
 }
 
-export type Tecla = 'adelante' | 'atras' | 'izquierda' | 'derecha' | 'saltar' | 'agachar' | 'vista' | 'mapa';
+export type Tecla = 'adelante' | 'atras' | 'izquierda' | 'derecha' | 'saltar' | 'agachar' | 'vista' | 'mapa' | 'usar' | 'bolsa';
 
 /** Qué tecla lanza cada acción. Sin Ctrl ni F5: se los queda el navegador. */
 export const TECLAS: Record<Tecla, string[]> = {
@@ -72,6 +111,8 @@ export const TECLAS: Record<Tecla, string[]> = {
   agachar: ['ShiftLeft', 'ShiftRight'],
   vista: ['KeyV'],
   mapa: ['KeyM'],
+  usar: ['KeyF'],
+  bolsa: ['KeyE'],
 };
 
 /** Tacto de los controles. */

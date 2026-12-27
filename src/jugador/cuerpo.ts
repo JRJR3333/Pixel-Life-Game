@@ -1,6 +1,6 @@
 // Movimiento y choques del jugador. Sin pantalla ni Three.js: solo números, para poder probarlo solo.
-import { CUBO, Estado, type EstadoEn } from '../comun/puerta.ts';
-import { FICHA_JUGADOR, leerFicha } from './fichas.ts';
+import { CUBO, Estado, MUNDO, type EstadoEn } from '../comun/puerta.ts';
+import { FICHA_JUGADOR, FICHA_NADAR, leerFicha } from './fichas.ts';
 
 export interface Intencion {
   adelante: number; // -1 a 1
@@ -19,12 +19,19 @@ type Eje = 'x' | 'y' | 'z';
 
 export class Cuerpo {
   readonly ficha = leerFicha('jugador', FICHA_JUGADOR);
+  readonly nado = leerFicha('nadar', FICHA_NADAR);
   /** Centro de los pies, en metros. */
   readonly pos = { x: 0, y: 0, z: 0 };
   readonly vel = { x: 0, y: 0, z: 0 };
   enSuelo = false;
   agachado = false;
   corriendo = false;
+  /** Si no, anda por el fondo, como antes de la versión 0.1. */
+  sabeNadar = true;
+  /** El agua le llega a la cintura y no hace pie, o bucea. */
+  nadando = false;
+  /** Velocidad con la que ha tocado el suelo en el último paso; 0 si no acaba de caer. */
+  golpe = 0;
   /** Metros que ha subido o bajado de golpe por un escalón en el último paso; la cámara los suaviza. */
   escalonado = 0;
   /** Metros andados en total, para el balanceo de piernas. */
@@ -53,7 +60,8 @@ export class Cuerpo {
   /** Avanza PASO segundos. giro: 0 mira hacia -Z y crece hacia la izquierda. */
   avanzar(quiere: Intencion, giro: number): void {
     const f = this.ficha, { pos, vel } = this;
-    this.escalonado = 0;
+    this.escalonado = this.golpe = 0;
+    this.nadando = this.sabeNadar && (this.liquido(this.nado.asoma) || (!this.enSuelo && this.liquido(this.nado.asoma / 2)));
 
     if (quiere.agachar) this.agachado = true;
     else if (this.agachado && this.cabe(pos.x, pos.y, pos.z, f.alto * CUBO)) this.agachado = false;
@@ -63,13 +71,14 @@ export class Cuerpo {
     const largo = Math.hypot(a, l);
     if (largo > 1) { a /= largo; l /= largo; }
     this.corriendo = quiere.correr && !this.agachado && a > 0;
-    const rapidez = this.agachado ? f.agachado : this.corriendo ? f.correr : f.andar;
+    const rapidez = this.nadando ? (this.corriendo ? this.nado.aprisa : this.nado.rapidez) : this.agachado ? f.agachado : this.corriendo ? f.correr : f.andar;
     const sen = Math.sin(giro), cos = Math.cos(giro);
     const pideX = (-sen * a + cos * l) * rapidez, pideZ = (-cos * a - sen * l) * rapidez;
-    const agarre = 1 - Math.exp(-(this.enSuelo ? f.agarreSuelo : f.agarreAire) * PASO);
+    const agarre = 1 - Math.exp(-(this.nadando ? this.nado.agarre : this.enSuelo ? f.agarreSuelo : f.agarreAire) * PASO);
     vel.x += (pideX - vel.x) * agarre;
     vel.z += (pideZ - vel.z) * agarre;
 
+    if (this.nadando) { this.nadar(quiere); return; }
     if (this.enSuelo) this.sinSuelo = 0; else this.sinSuelo += PASO;
     const salta = quiere.saltar && this.sinSuelo < GRACIA;
     const pisaba = this.enSuelo;
@@ -90,6 +99,7 @@ export class Cuerpo {
     const movido = this.mover('y', bajada);
     const choca = Math.abs(movido - bajada) > 1e-9;
     this.enSuelo = choca && bajada < 0;
+    if (this.enSuelo && !pisaba) this.golpe = -vel.y;
     if (choca) vel.y = 0;
 
     // Al bajar una escalera se pega al suelo, en vez de ir dando saltitos.
@@ -102,6 +112,47 @@ export class Cuerpo {
         vel.y = 0;
       } else pos.y = y;
     }
+  }
+
+  /** Tras aparecer en un sitio: sube hasta que quepa. Devuelve false si la zona aún no ha llegado. */
+  desatascar(): boolean {
+    const { pos } = this, x = Math.floor(pos.x / CUBO), z = Math.floor(pos.z / CUBO);
+    if (this.estadoEn(x, Math.floor(pos.y / CUBO), z) === Estado.sinCargar) return false;
+    while (pos.y < MUNDO.alto * CUBO && !this.cabe(pos.x, pos.y, pos.z)) pos.y = (Math.floor(pos.y / CUBO + 1e-3) + 1) * CUBO;
+    return true;
+  }
+
+  /** ¿Hay líquido a esa altura sobre los pies? */
+  liquido(altura: number): boolean {
+    const { pos } = this;
+    return this.estadoEn(Math.floor(pos.x / CUBO), Math.floor((pos.y + altura) / CUBO), Math.floor(pos.z / CUBO)) === Estado.liquido;
+  }
+
+  /** Saltar sube, agacharse bucea y, sin tocar nada, se flota con la cabeza fuera. */
+  private nadar(quiere: Intencion): void {
+    const { pos, vel, nado } = this, f = this.ficha;
+    const hondo = this.liquido(nado.asoma), antesX = pos.x, antesZ = pos.z;
+    const pideX = vel.x, pideZ = vel.z;
+    this.andar('x', vel.x * PASO, this.enSuelo);
+    this.andar('z', vel.z * PASO, this.enSuelo);
+    this.recorrido += Math.hypot(pos.x - antesX, pos.z - antesZ);
+    const orilla = (vel.x === 0 && pideX !== 0) || (vel.z === 0 && pideZ !== 0);
+    // Con Saltar contra la orilla se sale del agua; en medio del agua solo se sube hasta la superficie.
+    if (quiere.saltar && orilla && !this.liquido(f.alto * CUBO)) {
+      let agua = 0; // lo que hay del pie a la superficie: se salta contando desde ella
+      while (this.liquido(agua)) agua += CUBO;
+      const alto = (Math.floor((pos.y + agua) / CUBO + 1e-3) + f.salto) * CUBO - pos.y + MARGEN_SALTO;
+      vel.y = Math.sqrt(2 * f.gravedad * alto);
+      vel.x = pideX; vel.z = pideZ;
+    } else if (vel.y > nado.vertical + 0.5) vel.y -= f.gravedad * PASO; // ya está saliendo
+    else {
+      const pide = quiere.saltar && hondo ? nado.vertical : quiere.agachar ? -nado.vertical : hondo ? nado.flota : 0;
+      vel.y += (pide - vel.y) * (1 - Math.exp(-nado.agarre * PASO));
+    }
+    const d = vel.y * PASO, choca = Math.abs(this.mover('y', d) - d) > 1e-9;
+    this.enSuelo = choca && d < 0;
+    if (choca) vel.y = 0;
+    this.sinSuelo = GRACIA;
   }
 
   /** ¿Cabe el cuerpo, con ese alto, con los pies en ese punto? */

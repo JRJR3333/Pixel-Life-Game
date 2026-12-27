@@ -8,6 +8,7 @@ export class Mandos {
   readonly quiere: Intencion = { adelante: 0, lado: 0, correr: false, saltar: false, agachar: false };
   readonly romper: Accion = { sigue: false, toque: false };
   readonly poner: Accion = { sigue: false, toque: false };
+  readonly usar: Accion = { sigue: false, toque: false };
   giro = 0;
   mirada = 0;
   sensibilidad = 1;
@@ -22,7 +23,7 @@ export class Mandos {
     const q = this.quiere;
     q.adelante = q.lado = 0;
     q.correr = q.saltar = q.agachar = false;
-    for (const a of [this.romper, this.poner]) a.sigue = a.toque = false;
+    for (const a of [this.romper, this.poner, this.usar]) a.sigue = a.toque = false;
   }
 }
 
@@ -41,4 +42,4 @@ export class DobleToque {
 }
 
 /** Avisos que un control manda al juego. */
-export interface Avisos { vista(): void; mapa(): void; pausa(): void; usado(tactil: boolean): void; hueco(n: number, sumar: boolean): void; toque(x: number, y: number): void }
+export interface Avisos { vista(): void; mapa(): void; bolsa(): void; pausa(): void; usado(tactil: boolean): void; hueco(n: number, sumar: boolean): void; toque(x: number, y: number): void }

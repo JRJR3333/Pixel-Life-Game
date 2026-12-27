@@ -7,8 +7,10 @@ import { CELDAS, Descubierto, pintarPieza } from './mapa.ts';
 import { apuntar, Linea } from './apuntar.ts';
 import { Manos, toca, type Accion } from './manos.ts';
 import { Mochila } from './mochila.ts';
+import { Constantes } from './constantes.ts';
+import { Suelo } from './suelo.ts';
 import { DobleToque } from './mandos.ts';
-import { FICHA_CAMARA, FICHA_CONTROLES, FICHA_JUGADOR, FICHA_MANOS, FICHA_MAPA, FICHA_MOCHILA, leerFicha, TECLAS } from './fichas.ts';
+import { FICHA_CAMARA, FICHA_CONTROLES, FICHA_JUGADOR, FICHA_MANOS, FICHA_MAPA, FICHA_MOCHILA, FICHA_NADAR, FICHA_SUELO, FICHA_VIDA, leerFicha, TECLAS } from './fichas.ts';
 
 const nada: Intencion = { adelante: 0, lado: 0, correr: false, saltar: false, agachar: false };
 const adelante = { ...nada, adelante: 1 };
@@ -21,7 +23,7 @@ const andar = (c: Cuerpo, q: Intencion, s: number, giro = 0) => {
 const nuevo = (m: EstadoEn, y = 0) => { const c = new Cuerpo(m, { x: 0.1, y, z: 0.1 }); andar(c, nada, 0.1); return c; };
 
 test('las fichas están dentro de sus límites y ninguna tecla se repite', () => {
-  leerFicha('jugador', FICHA_JUGADOR); leerFicha('camara', FICHA_CAMARA); leerFicha('controles', FICHA_CONTROLES); leerFicha('mapa', FICHA_MAPA); leerFicha('manos', FICHA_MANOS); leerFicha('mochila', FICHA_MOCHILA);
+  leerFicha('jugador', FICHA_JUGADOR); leerFicha('camara', FICHA_CAMARA); leerFicha('controles', FICHA_CONTROLES); leerFicha('mapa', FICHA_MAPA); leerFicha('manos', FICHA_MANOS); leerFicha('mochila', FICHA_MOCHILA); leerFicha('nadar', FICHA_NADAR); leerFicha('vida', FICHA_VIDA); leerFicha('suelo', FICHA_SUELO);
   assert.throws(() => leerFicha('x', { salto: { valor: 99, min: 1, max: 8, unidad: 'cubos' } }), /x, salto: 99/);
   const todas = Object.values(TECLAS).flat();
   assert.equal(new Set(todas).size, todas.length);
@@ -162,7 +164,9 @@ test('la mira da el cubo y la cara que se ven, en cualquier dirección, y respet
   for (const [eje, s] of [['x', 1], ['x', -1], ['y', 1], ['y', -1], ['z', 1], ['z', -1]] as const) {
     const c = { x: 0, y: 0, z: 0, [eje]: 5 * s }, d = { x: 0, y: 0, z: 0, [eje]: s };
     const m = uno(c.x, c.y, c.z);
-    assert.deepEqual(apuntar(m, o, d, 4), { cubo: c, hueco: { ...c, [eje]: 4 * s } });
+    const a = apuntar(m, o, d, 4);
+    assert.deepEqual([a?.cubo, a?.hueco], [c, { ...c, [eje]: 4 * s }]);
+    assert.ok(Math.abs(a!.lejos - (s > 0 ? 1.15 : 1.1)) < 1e-9);
     assert.equal(apuntar(m, o, d, 0.9), null);
   }
   const r = Math.SQRT1_2;
@@ -247,4 +251,86 @@ test('la mochila se guarda y se recupera; lo que no vale queda vacío', () => {
   for (const malo of ['', 'null', '{}', '{"huecos":3}']) { n.deTexto(malo, existe); assert.equal(n.huecos[0]?.cantidad, 2); }
   n.deTexto('{"huecos":[{"id":"tierra","cantidad":-4},{"id":"tierra","cantidad":9999},5]}', existe);
   assert.deepEqual(n.huecos.slice(0, 3), [null, { id: 'tierra', cantidad: n.ficha.porHueco }, null]);
+});
+
+// --- Versión 0.1 ---
+
+const lleno = (nivel: number, orilla = Infinity): EstadoEn => (x, y, z) =>
+  y < 0 || (z < -8 && y < orilla) ? Estado.solido : y < nivel ? Estado.liquido : Estado.aire;
+
+test('en el agua flota con la cabeza fuera, bucea y sube, y no se hace daño al caer', () => {
+  const c = new Cuerpo(lleno(20), { x: 0.1, y: 12, z: 0.1 });
+  let golpe = 0;
+  for (let i = 0; i < 600; i++) { c.avanzar(nada, 0); golpe = Math.max(golpe, c.golpe); }
+  assert.ok(c.nadando && c.pos.y < 5 && c.pos.y + c.alto > 5, `flota en ${c.pos.y}`);
+  assert.equal(golpe, 0);
+  const antes = c.pos.y; andar(c, { ...nada, agachar: true }, 1);
+  assert.ok(c.pos.y < antes - 1);
+  andar(c, { ...nada, saltar: true }, 4);
+  assert.ok(c.nadando && c.pos.y + c.alto > 5 && c.pos.y < 5, 'Saltar no lo saca volando');
+});
+
+test('sale del agua con Saltar por una orilla de hasta 3 cubos, y solo si se pulsa', () => {
+  for (const alto of [0, 1, 3]) {
+    const c = new Cuerpo(lleno(20, 20 + alto), { x: 0.1, y: 3.6, z: 0.1 });
+    andar(c, adelante, 3);
+    assert.ok(c.pos.z > -2.1, 'sin saltar se queda en el agua');
+    andar(c, { ...adelante, saltar: true }, 3);
+    assert.ok(c.pos.z < -3 && c.pos.y >= (20 + alto) * CUBO - 1e-6, `orilla de ${alto}: ${c.pos.y}, ${c.pos.z}`);
+  }
+  const c = new Cuerpo(lleno(20, 25), { x: 0.1, y: 3.6, z: 0.1 });
+  andar(c, { ...adelante, saltar: true }, 4);
+  assert.ok(c.pos.z > -2.1, 'una de 5 no se sube');
+});
+
+test('hambre y sed bajan a su ritmo, vacías quitan vida y saciado se cura', () => {
+  const c = new Constantes(), min = (n: number, grados = 20) => { for (let i = 0; i < n * 60; i++) c.avanzar(1, grados, 0); };
+  min(10);
+  assert.ok(Math.abs(c.sed - 50) < 1 && Math.abs(c.hambre - 75) < 1 && c.vida === 100);
+  c.herir(40, 'un lobo'); c.tomar({ sed: 60 }); min(3);
+  assert.equal(c.vida, 100);
+  min(60);
+  assert.ok(c.muerto && c.causa.startsWith('el hambre') || c.causa === 'la sed');
+  c.revivir();
+  assert.ok(!c.muerto && c.sed === 100);
+});
+
+test('el frío y el calor hacen daño, y la ropa quita el frío', () => {
+  const con = (grados: number, abrigo: number) => { const c = new Constantes(); for (let i = 0; i < 400; i++) c.avanzar(1, grados, abrigo); return c; };
+  assert.equal(con(0, 0).malestar, 0);
+  assert.equal(con(-15, 0).malestar, -1); assert.ok(con(-15, 0).vida < 60);
+  assert.equal(con(-15, 15).malestar, 0);
+  assert.equal(con(60, 0).malestar, 1);
+});
+
+test('saltar no hace daño, y caer de alto sí', () => {
+  const c = new Constantes(), v = (m: number) => Math.sqrt(2 * 24 * m);
+  assert.equal(c.caida(v(3), 24), 0);
+  assert.ok(Math.abs(c.caida(v(7), 24) - 30) < 0.01);
+});
+
+test('lo que cae al suelo se junta, baja, se recoge lo que cabe y el bulto más viejo deja sitio', () => {
+  const s = new Suelo(suelo), m = new Mochila(), lejos = { x: 50, y: 0, z: 50 }, guardar = (x: { id: string; cantidad: number }) => m.meter(x.id, x.cantidad);
+  s.soltar({ id: 'tronco', cantidad: 150 }, { x: 1, y: 3, z: 1 }); s.soltar({ id: 'tronco', cantidad: 5 }, { x: 1.2, y: 3, z: 1 });
+  assert.equal(s.cosas.length, 1);
+  for (let i = 0; i < 60; i++) s.avanzar(1 / 30, lejos, guardar);
+  assert.equal(s.cosas[0].en.y, 0);
+  s.avanzar(0.1, { x: 1, y: 0, z: 1 }, guardar);
+  assert.equal(m.cuantos('tronco'), 155); assert.equal(s.cosas.length, 0);
+  for (let i = 0; i < 4; i++) s.dejarBulto([{ id: `b${i}`, cantidad: 1 }], lejos);
+  assert.deepEqual(s.bultos.map((b) => b.lleva[0].id), ['b1', 'b2', 'b3']);
+  const otro = new Suelo(suelo); otro.deDatos(JSON.parse(JSON.stringify(s.datos())), (id) => id !== 'b2');
+  assert.equal(otro.bultos.length, 2);
+  otro.deDatos([null, {}, { en: { x: 1 } }], () => true);
+  assert.equal(otro.bultos.length, 2);
+});
+
+test('la mochila saca lo que se pide o nada, y los útiles se gastan con el uso', () => {
+  const m = new Mochila();
+  m.meter('palo', 300); assert.equal(m.cuantos('palo'), 300);
+  assert.ok(!m.sacar('palo', 301)); assert.equal(m.cuantos('palo'), 300);
+  assert.ok(m.sacar('palo', 299)); assert.equal(m.cuantos('palo'), 1);
+  assert.ok(!m.desgastar(2)); 
+  const otra = new Mochila(); otra.deTexto(m.aTexto(), () => true);
+  assert.ok(otra.desgastar(2) && otra.enMano === null);
 });
