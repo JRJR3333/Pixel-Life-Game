@@ -2,6 +2,7 @@
 import { PCFShadowMap, WebGLRenderer } from 'three';
 import { CUBO } from '../comun/puerta.ts';
 import { crearJugador, type Jugador } from '../jugador/puerta.ts';
+import { crearAlcance } from './alcance.ts';
 import { elegirAjustes, LADO_MUNDO } from './ajustes.ts';
 import { crearCalidad } from './calidad.ts';
 import { crearEscena } from './escena.ts';
@@ -34,19 +35,21 @@ function arrancar() {
   dibujante.initTexture(terreno.textura);
   let jugador: Jugador | null = null;
   const cargando = por('cargando');
-  /** Cuando ya hay suelo bajo los pies. */
+  /** Cuando ya está cargado todo lo que se ve. */
   const empezar = (): Jugador => {
     const j = crearJugador({
       estadoEn: terreno.estadoEn, lienzo, interfaz: por('interfaz'), nacimiento: terreno.nacimiento, lado: LADO_MUNDO * CUBO,
     });
     escena.add(j.figura);
     // Todo preparado antes de jugar, para que no haya un tirón la primera vez que se ve cada cosa.
-    seguir(j.posicion, 0);
+    seguir(j.posicion, 0, ajustes.vista);
     dibujante.compile(escena, j.camara);
     cargando.hidden = true;
     return j;
   };
   const calidad = crearCalidad(Math.min(devicePixelRatio, ajustes.nitidezMaxima), ajustes.nitidezMinima);
+
+  const alcance = crearAlcance(ajustes.vista, ajustes.vistaMinima);
 
   let msJugador = 0, msTerreno = 0, msDibujo = 0;
   const medidas = crearMedidas(document.body, () => ({
@@ -68,7 +71,7 @@ function arrancar() {
   addEventListener('resize', ajustar);
   ajustar();
 
-  let anterior = 0, hondura = 0;
+  let anterior = 0, hondura = 0, despejado = ajustes.vista;
   // Con la página oculta no hay imágenes: al volver se sigue donde estaba, sin dar un salto.
   document.addEventListener('visibilitychange', () => { anterior = 0; medidas.reiniciar(); });
 
@@ -83,13 +86,16 @@ function arrancar() {
         jugador = empezar();
       }
       if (calidad.anotar(ms)) ajustar();
+      alcance.anotar(ms);
+      terreno.verHasta(alcance.metros);
       const a = performance.now();
       jugador.avanzar(Math.min(ms / 1000, ajustes.pasoMaximo));
       const b = performance.now();
       terreno.actualizar(jugador.posicion);
       const t = performance.now();
       hondura += (terreno.hondura(jugador.posicion) - hondura) * (1 - Math.exp(-ms / 400));
-      seguir(jugador.posicion, hondura);
+      despejado = Math.min(terreno.despejado, alcance.metros, despejado + ms * 0.02);
+      seguir(jugador.posicion, hondura, despejado);
       dibujante.render(escena, jugador.camara);
       const c = performance.now();
       msJugador += (b - a - msJugador) * 0.05;

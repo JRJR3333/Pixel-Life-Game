@@ -2,18 +2,16 @@
 // Sin pantalla ni Three.js: corre en el obrero y en las pruebas.
 import { Estado, type Aspecto, type Bloque } from '../comun/puerta.ts';
 
-/** Cubos de lado de una zona y celdas de lado de una tesela lejana. */
+/** Cubos de lado de una zona. */
 export const ZONA = 32;
-/** Con un margen de una celda por cada lado. */
+/** Con un margen de un cubo por cada lado. */
 export const CON_MARGEN = ZONA + 2;
 const A = CON_MARGEN, CAPA = A * A;
-/** Cubos de pared que se pintan en el borde de cada zona, para tapar rendijas con lo lejano. */
-const FALDA = 4;
 
 /** Vértices, de cuatro en cuatro por cara. posiciones: x, y, z, 0 en cubos. datos: capa, cara, luz, opacidad. */
 export interface Caras { posiciones: Int16Array; datos: Uint8Array }
 /** Orden de las caras: +x, -x, +y, -y, +z, -z. */
-const ARRIBA = 2, ABAJO = 3;
+const ARRIBA = 2;
 
 /** Lo que hace falta de cada número de bloque para dibujarlo, en listas para ir rápido. */
 export interface Tablas { tipo: Uint8Array; capas: Uint8Array; opacidad: Uint8Array; brilla: Uint8Array }
@@ -101,7 +99,6 @@ export function mallarZona(cubos: Uint16Array, suelo: Int16Array, y0: number, t:
     const eje = cara >> 1, signo = cara & 1 ? -1 : 1;
     const pe = paso[eje], pu = paso[(eje + 1) % 3], pw = paso[(eje + 2) % 3], vecino = pe * signo;
     for (let q = 0; q < ZONA; q++) {
-      const alBorde = eje !== 1 && q === (signo > 0 ? ZONA - 1 : 0);
       const base = (q + 1) * pe + pu + pw;
       let alguna = false;
       for (let b = 0, m = 0; b < ZONA; b++) {
@@ -109,11 +106,10 @@ export function mallarZona(cubos: Uint16Array, suelo: Int16Array, y0: number, t:
           const yo = cubos[p], tipo = t.tipo[yo];
           if (!tipo) continue;
           const otro = t.tipo[cubos[p + vecino]];
-          if (tipo === LIQUIDO ? otro !== 0 : otro === SOLIDO && !alBorde) continue;
+          if (tipo === LIQUIDO ? otro !== 0 : otro === SOLIDO) continue;
           const v = p + vecino, y = ((v / CAPA) | 0) - 1 + y0, hondo = suelo[v % CAPA] - y;
-          if (otro === SOLIDO && (hondo <= 0 || hondo > FALDA)) continue;
           // capa + 1 para que nunca sea 0; el líquido, en negativo.
-          const luz = t.brilla[yo] ? BRILLA : otro === SOLIDO ? 3 : luzA(hondo);
+          const luz = t.brilla[yo] ? BRILLA : luzA(hondo);
           const clave = (t.capas[yo * 6 + cara] + 1) | (luz << 9) | (t.opacidad[yo] << 12);
           mascara[m] = tipo === LIQUIDO ? -clave : clave;
           alguna = true;
@@ -135,127 +131,28 @@ export interface Relieve { alturas: Int16Array; bloques: Uint16Array; agua: Int1
 export const nuevoRelieve = (n = CAPA): Relieve => ({
   alturas: new Int16Array(n), bloques: new Uint16Array(n), agua: new Int16Array(n),
 });
-/** Cuántas muestras por lado se miran en cada celda para que ningún árbol caiga entre dos: una cada 4 cubos. */
-export const muestrasDeCopas = (paso: number): number => (paso < 8 ? 1 : paso / 4);
 
-/**
- * Resume en `copas` lo visto con `f` muestras por lado de celda (`llano` sin árboles, `lleno` con ellos).
- * Una celda lleva copa si los árboles ocupan un cuarto de ella o si contiene la punta de alguno, a la altura de la más alta.
- */
-export function resumirCopas(llano: Relieve, lleno: Relieve, f: number, paso: number, suelo: Relieve, copas: Relieve): void {
-  const l = A * f, radio = Math.max(1, Math.round((6 * f) / paso));
-  const copaEn = (p: number) => (lleno.alturas[p] > llano.alturas[p] + 1 ? lleno.alturas[p] : 0);
-  const esPunta = (x: number, z: number, h: number) => {
-    for (let b = Math.max(0, z - radio); b <= Math.min(l - 1, z + radio); b++) {
-      for (let a = Math.max(0, x - radio); a <= Math.min(l - 1, x + radio); a++) if (copaEn(a + b * l) > h) return false;
-    }
-    return true;
-  };
-  for (let k = 0, c = 0; k < A; k++) for (let i = 0; i < A; i++, c++) {
-    let cuantas = 0, max = 0, bloque = 0, punta = false;
-    for (let b = k * f; b < (k + 1) * f; b++) for (let a = i * f; a < (i + 1) * f; a++) {
-      const h = copaEn(a + b * l);
-      if (!h) continue;
-      cuantas++;
-      if (h > max) { max = h; bloque = lleno.bloques[a + b * l]; }
-      punta ||= esPunta(a, b, h);
-    }
-    const hay = punta || cuantas * 4 >= f * f && cuantas > 0;
-    copas.alturas[c] = hay ? Math.max(max, suelo.alturas[c] + 2) : suelo.alturas[c];
-    copas.bloques[c] = hay ? bloque : suelo.bloques[c];
+/** Une las caras de varias zonas de una columna en una sola malla, con la altura contada desde el fondo del mundo. */
+export function juntar(partes: { caras: Caras | null; y0: number }[]): Caras | null {
+  const hay = partes.filter((p) => p.caras), n = hay.reduce((s, p) => s + p.caras!.posiciones.length, 0);
+  if (!n) return null;
+  const r: Caras = { posiciones: new Int16Array(n), datos: new Uint8Array(n) };
+  let k = 0;
+  for (const { caras, y0 } of hay) {
+    r.posiciones.set(caras!.posiciones, k);
+    r.datos.set(caras!.datos, k);
+    for (let i = k + 1; i < k + caras!.posiciones.length; i += 4) r.posiciones[i] += y0;
+    k += caras!.posiciones.length;
   }
+  return r;
 }
-const alto = new Int16Array(CAPA), copaAlta = new Int16Array(CAPA), copaBaja = new Int16Array(CAPA);
 
-/** Lo lejano: una columna por celda, sin cuevas. Las copas de los árboles flotan sobre un tronco fino. */
-export function mallarLejos(suelo: Relieve, copas: Relieve, paso: number, t: Tablas): { opaca: Caras | null; agua: Caras | null } {
-  opaca.vaciar(); agua.vaciar();
-  const q = Math.max(1, paso >> 1), falda = 2 * paso + 2, s = paso;
-  const redondo = (v: number) => Math.round(v / q) * q;
-  for (let c = 0; c < CAPA; c++) alto[c] = redondo(suelo.alturas[c]);
-
-  // Copas: de dónde a dónde llegan. La punta más alta de alrededor dice a qué árbol pertenece cada celda.
-  const radio = Math.max(1, Math.round(6 / s)), macizas = s >= 8;
-  let hayCopas = false;
-  copaAlta.fill(0);
-  for (let c = 0; c < CAPA; c++) if (copas.alturas[c] > suelo.alturas[c] + 1) { copaAlta[c] = Math.max(alto[c] + q, redondo(copas.alturas[c])); hayCopas = true; }
-  const punta = (i: number, k: number) => {
-    let max = 0, donde = 0;
-    for (let b = Math.max(0, k - radio); b <= Math.min(A - 1, k + radio); b++) {
-      for (let a = Math.max(0, i - radio); a <= Math.min(A - 1, i + radio); a++) {
-        const h = copaAlta[a + b * A];
-        if (h > max) { max = h; donde = a + b * A; }
-      }
-    }
-    return { max, donde };
-  };
-
-  const plano = (altura: Int16Array, bloque: Uint16Array, vale: (c: number) => boolean, cara: number, luz: number, lista: Lista) => {
-    let alguna = false;
-    for (let k = 0, m = 0; k < ZONA; k++) for (let i = 0; i < ZONA; i++, m++) {
-      const c = i + 1 + (k + 1) * A;
-      if (!vale(c)) continue;
-      mascara[k + i * ZONA] = (altura[c] << 16) | bloque[c]; // en +y los ejes siguientes son z, x
-      alguna = true;
-    }
-    if (alguna) unir((a, b, an, al, clave) => {
-      const n = clave & 65535;
-      lista.cara(cara, clave >> 16, a * s, b * s, (a + an) * s, (b + al) * s, t.capas[n * 6 + cara], luz, t.opacidad[n]);
-    });
-  };
-  /** Paredes hacia las cuatro vecinas, unidas a lo largo. */
-  const paredes = (bloque: Uint16Array, tramo: (c: number, v: number, alBorde: boolean) => number, deLado: boolean) => {
-    for (const cara of [0, 1, 4, 5]) {
-      const enX = cara < 2, signo = cara & 1 ? -1 : 1, vecino = enX ? signo : signo * A;
-      for (let f = 0; f < ZONA; f++) {
-        const alBorde = f === (signo > 0 ? ZONA - 1 : 0), corte = (f + (signo > 0 ? 1 : 0)) * s;
-        let desde = 0, antes = -1, n = 0;
-        for (let l = 0; l <= ZONA; l++) {
-          const c = enX ? f + 1 + (l + 1) * A : l + 1 + (f + 1) * A;
-          const ahora = l < ZONA ? tramo(c, c + vecino, alBorde) : -1;
-          if (ahora === antes && (ahora < 0 || bloque[c] === n)) continue;
-          if (antes >= 0) {
-            const y1 = antes >> 12, y0 = antes & 4095, capa = t.capas[n * 6 + (deLado ? cara : ARRIBA)];
-            if (enX) opaca.cara(cara, corte, y0, desde * s, y1, l * s, capa, 3, 255);
-            else opaca.cara(cara, corte, desde * s, y0, l * s, y1, capa, 3, 255);
-          }
-          antes = ahora; desde = l; n = bloque[c];
-        }
-      }
-    }
-  };
-  const tramoDe = (y0: number, y1: number) => (y1 > y0 ? (y1 << 12) | Math.max(0, y0) : -1);
-
-  plano(alto, suelo.bloques, () => true, ARRIBA, 3, opaca);
-  paredes(suelo.bloques, (c, v, alBorde) =>
-    tramoDe(Math.min(alto[c], alto[v]) - (alBorde ? falda : 0), alto[c]), s <= 2);
-  if (hayCopas) {
-    for (let k = 0, c = 0; k < A; k++) for (let i = 0; i < A; i++, c++) {
-      if (!copaAlta[c]) { copaBaja[c] = 0; continue; }
-      const p = punta(i, k);
-      copaBaja[c] = macizas || p.donde === c ? alto[c] - falda
-        : Math.min(copaAlta[c] - q, redondo(alto[c] + 0.4 * (p.max - alto[c])));
-    }
-    plano(copaAlta, copas.bloques, (c) => copaAlta[c] > 0, ARRIBA, 3, opaca);
-    paredes(copas.bloques, (c, v) => (copaAlta[c]
-      ? tramoDe(copaAlta[v] ? Math.max(copaAlta[v], copaBaja[c]) : copaBaja[c], copaAlta[c]) : -1), s <= 2);
-    // El tronco y el hueco bajo la copa.
-    if (!macizas) {
-      paredes(copas.bloques, (c, v) => (copaAlta[c] && copaAlta[v] && copaBaja[c] < copaBaja[v]
-        ? tramoDe(copaBaja[c], Math.min(copaBaja[v], copaAlta[c])) : -1), false);
-      plano(copaBaja, copas.bloques, (c) => copaAlta[c] > 0 && copaBaja[c] > alto[c], ABAJO, 2, opaca);
-    }
-  }
-  // Agua: un plano por altura, sobre el bloque líquido que da la ficha.
-  if (suelo.agua.some((v) => v > 0)) {
-    const liquido = t.tipo.indexOf(LIQUIDO);
-    let alguna = false;
-    for (let k = 0; k < ZONA; k++) for (let i = 0; i < ZONA; i++) {
-      const c = i + 1 + (k + 1) * A;
-      if (suelo.agua[c] > alto[c]) { mascara[k + i * ZONA] = suelo.agua[c]; alguna = true; }
-    }
-    if (alguna) unir((a, b, an, al, y) => agua.cara(ARRIBA, y, a * s, b * s, (a + an) * s, (b + al) * s,
-      t.capas[liquido * 6 + ARRIBA], 3, t.opacidad[liquido]));
-  }
-  return { opaca: opaca.copiar(), agua: agua.copiar() };
+/** Caras del bloque oscuro que ocupa lo que aún no se ha cargado bajo una columna: sin él, por una cueva se vería el cielo. */
+export const CARAS_TAPA = 5;
+export function tapa(hasta: number, capa: number): Caras {
+  opaca.vaciar();
+  opaca.cara(ARRIBA, hasta, 0, 0, ZONA, ZONA, capa, 0, 255);
+  for (const cara of [0, 1]) opaca.cara(cara, cara ? 0 : ZONA, 0, 0, hasta, ZONA, capa, 0, 255);
+  for (const cara of [4, 5]) opaca.cara(cara, cara & 1 ? 0 : ZONA, 0, 0, ZONA, hasta, capa, 0, 255);
+  return opaca.copiar()!;
 }

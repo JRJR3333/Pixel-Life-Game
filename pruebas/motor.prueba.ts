@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { copiaCercana, envolver, Estado, type Bloque } from '../src/comun/puerta.ts';
 import { Almacen } from '../src/motor/almacen.ts';
-import { CON_MARGEN, crearTablas, mallarLejos, mallarZona, muestrasDeCopas, nuevoRelieve, resumirCopas, ZONA, type Caras } from '../src/motor/mallar.ts';
+import { CARAS_TAPA, CON_MARGEN, crearTablas, juntar, mallarZona, tapa, ZONA, type Caras } from '../src/motor/mallar.ts';
 // @ts-expect-error herramienta sin tipos
 import { buscarFallos } from '../herramientas/limites.mjs';
 
@@ -39,7 +39,6 @@ test('vuelta del mundo', () => {
 test('se pintan todas las caras visibles y ninguna más', () => {
   let azar = 7;
   const cubos = Uint16Array.from({ length: A ** 3 }, () => ((azar = (azar * 48271) % 2147483647) % 10 < 3 ? 1 : azar % 10 < 4 ? 2 : 0));
-  // Suelo altísimo: en el borde no hay falda.
   const m = mallarZona(cubos, new Int16Array(A * A).fill(767), 0, tablas);
   let piedra = 0, agua = 0;
   for (let y = 1; y <= ZONA; y++) for (let z = 1; z <= ZONA; z++) for (let x = 1; x <= ZONA; x++) {
@@ -53,40 +52,25 @@ test('se pintan todas las caras visibles y ninguna más', () => {
   assert.equal(superficie(m.agua), agua);
 });
 
-test('un llano se une en muy pocas caras y lleva falda en los bordes', () => {
+test('un llano es una sola cara, y sus bordes no se pintan', () => {
   const cubos = new Uint16Array(A ** 3).fill(1, 0, A * A * 11); // suelo en y = 10
   const { opaca } = mallarZona(cubos, new Int16Array(A * A).fill(10), 0, tablas);
-  assert.equal(opaca!.posiciones.length / 16, 5);
-  assert.equal(superficie(opaca), ZONA * ZONA + 4 * ZONA * 4);
+  assert.equal(opaca!.posiciones.length / 16, 1);
+  assert.equal(superficie(opaca), ZONA * ZONA);
 });
 
-test('lo lejano cubre el suelo entero, con agua y copas encima', () => {
-  const suelo = nuevoRelieve(), copas = nuevoRelieve();
-  suelo.alturas.fill(40); copas.alturas.fill(40);
-  suelo.bloques.fill(1); copas.bloques.fill(1);
-  suelo.agua.fill(50);
-  const paso = 4, area = (ZONA * paso) ** 2, falda = 2 * paso + 2;
-  const llano = mallarLejos(suelo, copas, paso, tablas);
-  assert.equal(superficie(llano.opaca), area + 4 * ZONA * paso * falda);
-  assert.equal(superficie(llano.agua), area);
-  copas.alturas[17 + 17 * A] = 60;
-  const conArbol = mallarLejos(suelo, copas, paso, tablas);
-  assert.ok(superficie(conArbol.opaca) > superficie(llano.opaca) + paso * paso);
-});
-
-test('lo lejano conserva hasta el árbol más fino, con su altura', () => {
-  const paso = 16, f = muestrasDeCopas(paso), n = (A * f) ** 2;
-  const suelo = nuevoRelieve(), copas = nuevoRelieve(), llano = nuevoRelieve(n), lleno = nuevoRelieve(n);
-  for (const r of [suelo, llano, lleno]) { r.alturas.fill(50); r.bloques.fill(1); }
-  // Una sola muestra con árbol, lejos del centro de su celda.
-  lleno.alturas[5 * f + 7 * f * A * f] = 80;
-  resumirCopas(llano, lleno, f, paso, suelo, copas);
-  assert.equal(copas.alturas[5 + 7 * A], 80);
-  assert.equal(copas.alturas.filter((h) => h !== 50).length, 1);
+test('una columna junta sus zonas a su altura y tapa lo que falta debajo', () => {
+  const cubos = new Uint16Array(A ** 3).fill(1, 0, A * A * 11);
+  const { opaca } = mallarZona(cubos, new Int16Array(A * A).fill(10), 0, tablas);
+  const fondo = tapa(64, 2), todo = juntar([{ caras: opaca, y0: 64 }, { caras: null, y0: 96 }, { caras: fondo, y0: 0 }])!;
+  assert.equal(todo.posiciones[1], 64 + 10);
+  assert.equal(fondo.posiciones.length / 16, CARAS_TAPA);
+  assert.equal(superficie(todo), 2 * ZONA * ZONA + 4 * ZONA * 64);
+  assert.equal(juntar([{ caras: null, y0: 0 }]), null);
 });
 
 test('el almacén da la vuelta al mundo y avisa de lo que falta', () => {
-  const a = new Almacen(BLOQUES), datos = new Uint16Array(ZONA ** 3);
+  const a = new Almacen(BLOQUES), datos = new Uint8Array(ZONA ** 3);
   datos[31 + 32 * (31 + 32 * 5)] = 1;
   a.guardar(Almacen.clave(-1, -1), [{ zy: 6, datos }, { zy: 7, datos: 0 }]);
   assert.equal(a.estadoEn(-1, 6 * 32 + 5, -1), Estado.solido);

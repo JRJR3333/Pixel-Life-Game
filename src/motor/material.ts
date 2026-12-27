@@ -36,8 +36,9 @@ const vec3 NORMALES[6] = vec3[6](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,
 vTex = (cara < 2 ? position.zy : cara < 4 ? position.xz : position.xy) / 4.0;
 vDato = vec3(dato.x, dato.z, dato.w / 255.0);
 ${agua ? 'if (cara == 2) transformed.y -= 0.2;' : ''}`);
-    // Niebla por distancia de verdad: con la de serie, lo de los lados de la pantalla se corta sin haberse tapado.
-    s.vertexShader = s.vertexShader.replace('#include <fog_vertex>', 'vFogDepth = length(mvPosition.xyz);');
+    // Niebla en cilindro alrededor de la cámara: con la de serie, lo de los lados de la pantalla se corta sin haberse tapado.
+    s.vertexShader = s.vertexShader.replace('#include <fog_vertex>', `vec3 hastaCamara = (modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition;
+vFogDepth = max(length(hastaCamara.xz), abs(hastaCamara.y));`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform highp sampler2DArray capas;

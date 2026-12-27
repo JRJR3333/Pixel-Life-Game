@@ -6,6 +6,8 @@ import type { Ajustes } from './ajustes.ts';
 const CIELO = new Color(0xa9d3ee), HONDO = new Color(0x07080b);
 /** Niebla bajo tierra, en metros: tapa lo que allí no se carga. */
 const NIEBLA_HONDA = [5, 23];
+/** Metros que la niebla tapa antes de donde se acaba el terreno. */
+const MARGEN = 4;
 /** Metros alrededor del jugador con sombras. */
 const RADIO_SOMBRA = 18;
 /** Del jugador hacia el sol. */
@@ -13,8 +15,8 @@ const HACIA_SOL = new Vector3(14, 36, 20);
 
 export interface Escena {
   escena: Scene;
-  /** Coloca la luz alrededor del jugador. hondura: 0 al aire libre, 1 bien metido bajo tierra. */
-  seguir(p: Punto, hondura: number): void;
+  /** Coloca la luz alrededor del jugador. hondura: 0 al aire libre, 1 bien metido bajo tierra. despejado: metros cargados sin huecos. */
+  seguir(p: Punto, hondura: number, despejado: number): void;
 }
 
 export function crearEscena(ajustes: Ajustes): Escena {
@@ -46,11 +48,13 @@ export function crearEscena(ajustes: Ajustes): Escena {
 
   return {
     escena,
-    seguir(p, hondura) {
+    seguir(p, hondura, despejado) {
       fondo.lerpColors(CIELO, HONDO, hondura);
       niebla.color.copy(fondo);
-      niebla.near = ajustes.niebla[0] + (NIEBLA_HONDA[0] - ajustes.niebla[0]) * hondura;
-      niebla.far = ajustes.niebla[1] + (NIEBLA_HONDA[1] - ajustes.niebla[1]) * hondura;
+      // Si algo tarda en cargar, la niebla se acerca y lo tapa: nada aparece de golpe.
+      const cerca = Math.min(1, Math.max(20, despejado - MARGEN) / ajustes.niebla[1]);
+      niebla.near = ajustes.niebla[0] * cerca + (NIEBLA_HONDA[0] - ajustes.niebla[0] * cerca) * hondura;
+      niebla.far = ajustes.niebla[1] * cerca + (NIEBLA_HONDA[1] - ajustes.niebla[1] * cerca) * hondura;
       centro.set(p.x, p.y, p.z);
       const d = centro.dot(derecha), a = centro.dot(arriba);
       centro.addScaledVector(derecha, Math.round(d / punto) * punto - d);
