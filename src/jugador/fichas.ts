@@ -18,6 +18,12 @@ export const FICHA_JUGADOR = {
   agarreAire: e(3, 0, 40, '1/s'),
 };
 
+export const FICHA_VOLAR = {
+  rapidez: e(8, 1, 60, 'm/s'),
+  aprisa: e(16, 1, 60, 'm/s, corriendo'),
+  vertical: e(8, 1, 60, 'm/s al subir o bajar'),
+};
+
 export const FICHA_NADAR = {
   rapidez: e(2.4, 0.5, 8, 'm/s'),
   aprisa: e(3.4, 0.5, 8, 'm/s, corriendo'),

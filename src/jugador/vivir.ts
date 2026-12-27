@@ -40,11 +40,13 @@ export class Vivir {
   readonly cuaderno: Cuaderno;
   readonly reglas: Reglas;
   uso: Uso | null = null;
+  /** Ajuste de desarrollador. No se guarda. */
+  readonly deUnGolpe = { si: false };
   private readonly letreros: Letreros;
   private readonly suelo: Suelo;
   private readonly m: Medios;
   private readonly utiles: Map<string, Util>;
-  private readonly cosas: Cosas;
+  readonly cosas: Cosas;
   private readonly dejar: (() => void)[] = [];
   private ser: Ser | null = null;
   private ambiente: number | null = null;
@@ -73,11 +75,12 @@ export class Vivir {
     const hecho = (tipo: MapaSucesos['hecho']['tipo'], bloque: Bloque, c: Celda) => sucesos.emitir('hecho', { tipo, de: bloque.id, en: centro(c) });
     this.reglas = {
       fuerza: (b) => {
+        if (this.deUnGolpe.si) return Infinity;
         const golpes = this.enMano?.golpes;
         return Math.max(1, ...(b.etiquetas ?? []).map((e) => golpes?.[e] ?? 1));
       },
       golpeado: (b, c) => { this.hacer('golpear', 0.25); hecho('golpear', b, c); },
-      roto: (b, c) => { hecho('quitar', b, c); if (this.reglas.fuerza(b) > 1) this.desgastar(); },
+      roto: (b, c) => { hecho('quitar', b, c); if (!this.deUnGolpe.si && this.reglas.fuerza(b) > 1) this.desgastar(); },
       puesto: (b, c) => { this.hacer('colocar', 0.25); hecho('poner', b, c); },
       sobra: (id, c) => this.suelo.soltar({ id, cantidad: 1 }, centro(c)),
     };
@@ -240,7 +243,7 @@ export class Vivir {
   }
 
   private herir(cuanto: number, causa: string): void {
-    if (!(cuanto > 0)) return;
+    if (!(cuanto > 0) || this.constantes.intocable) return;
     this.constantes.herir(cuanto, causa);
     this.destello();
   }
@@ -274,6 +277,8 @@ export class Vivir {
     const debajo = bloques[entorno.cubos.bloqueEn(Math.floor(pos.x / CUBO), Math.floor(pos.y / CUBO - 0.5), Math.floor(pos.z / CUBO))];
     if (cuerpo.enSuelo && debajo?.aspecto) sucesos.emitir('paso', { bloque: debajo.id, en: { ...pos }, fuerza: cuerpo.agachado ? 0.3 : cuerpo.corriendo ? 1 : 0.6 });
   }
+
+  decir(texto: string, segundos: number): void { this.letreros.decir(texto, segundos); }
 
   /** Tras cada paso de física: el golpe de una caída. */
   caer(): void {

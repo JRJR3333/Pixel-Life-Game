@@ -1,6 +1,6 @@
 // Movimiento y choques del jugador. Sin pantalla ni Three.js: solo números, para poder probarlo solo.
 import { CUBO, Estado, MUNDO, type EstadoEn } from '../comun/puerta.ts';
-import { FICHA_JUGADOR, FICHA_NADAR, leerFicha } from './fichas.ts';
+import { FICHA_JUGADOR, FICHA_NADAR, FICHA_VOLAR, leerFicha } from './fichas.ts';
 
 export interface Intencion {
   adelante: number; // -1 a 1
@@ -23,6 +23,10 @@ export class Cuerpo {
   /** Centro de los pies, en metros. */
   readonly pos = { x: 0, y: 0, z: 0 };
   readonly vel = { x: 0, y: 0, z: 0 };
+  /** Ajustes de desarrollador: volar sin chocar con nada, y cuántas veces más se corre. */
+  vuela = false;
+  veloz = 1;
+  private readonly vuelo = leerFicha('volar', FICHA_VOLAR);
   enSuelo = false;
   agachado = false;
   corriendo = false;
@@ -61,6 +65,7 @@ export class Cuerpo {
   avanzar(quiere: Intencion, giro: number): void {
     const f = this.ficha, { pos, vel } = this;
     this.escalonado = this.golpe = 0;
+    if (this.vuela) { this.volar(quiere, giro); return; }
     this.nadando = this.sabeNadar && (this.liquido(this.nado.asoma) || (!this.enSuelo && this.liquido(this.nado.asoma / 2)));
 
     if (quiere.agachar) this.agachado = true;
@@ -71,7 +76,7 @@ export class Cuerpo {
     const largo = Math.hypot(a, l);
     if (largo > 1) { a /= largo; l /= largo; }
     this.corriendo = quiere.correr && !this.agachado && a > 0;
-    const rapidez = this.nadando ? (this.corriendo ? this.nado.aprisa : this.nado.rapidez) : this.agachado ? f.agachado : this.corriendo ? f.correr : f.andar;
+    const rapidez = (this.corriendo ? this.veloz : 1) * (this.nadando ? (this.corriendo ? this.nado.aprisa : this.nado.rapidez) : this.agachado ? f.agachado : this.corriendo ? f.correr : f.andar);
     const sen = Math.sin(giro), cos = Math.cos(giro);
     const pideX = (-sen * a + cos * l) * rapidez, pideZ = (-cos * a - sen * l) * rapidez;
     const agarre = 1 - Math.exp(-(this.nadando ? this.nado.agarre : this.enSuelo ? f.agarreSuelo : f.agarreAire) * PASO);
@@ -114,10 +119,35 @@ export class Cuerpo {
     }
   }
 
-  /** Tras aparecer en un sitio: sube hasta que quepa. Devuelve false si la zona aún no ha llegado. */
-  desatascar(): boolean {
-    const { pos } = this, x = Math.floor(pos.x / CUBO), z = Math.floor(pos.z / CUBO);
-    if (this.estadoEn(x, Math.floor(pos.y / CUBO), z) === Estado.sinCargar) return false;
+  private volar(quiere: Intencion, giro: number): void {
+    const { pos, vel, vuelo } = this, largo = Math.max(1, Math.hypot(quiere.adelante, quiere.lado));
+    const a = quiere.adelante / largo, l = quiere.lado / largo, sen = Math.sin(giro), cos = Math.cos(giro);
+    this.agachado = this.nadando = this.enSuelo = false;
+    this.corriendo = quiere.correr;
+    const v = (quiere.correr ? vuelo.aprisa : vuelo.rapidez) * this.veloz;
+    vel.x = (-sen * a + cos * l) * v; vel.z = (-cos * a - sen * l) * v; vel.y = 0;
+    pos.x += vel.x * PASO; pos.z += vel.z * PASO;
+    pos.y += (Number(quiere.saltar) - Number(quiere.agachar)) * vuelo.vertical * PASO;
+    pos.y = Math.min(MUNDO.alto * CUBO, Math.max(CUBO, pos.y));
+    this.sinSuelo = GRACIA;
+  }
+
+  /**
+   * Tras aparecer en un sitio: si no cabe, busca al lado, sobre el suelo, y si no, sube hasta que quepa.
+   * Devuelve false si la zona aún no ha llegado.
+   */
+  desatascar(sueloEn?: (x: number, z: number) => number, ocupado?: (p: { x: number; y: number; z: number }) => boolean): boolean {
+    const { pos } = this, m = this.medio;
+    for (const dx of [-m, m]) for (const dz of [-m, m]) for (const dy of [0, this.alto]) {
+      if (this.estadoEn(Math.floor((pos.x + dx) / CUBO), Math.floor((pos.y + dy) / CUBO), Math.floor((pos.z + dz) / CUBO)) === Estado.sinCargar) return false;
+    }
+    const vale = (p: { x: number; y: number; z: number }) => this.cabe(p.x, p.y, p.z) && !ocupado?.(p);
+    if (vale(pos)) return true;
+    if (sueloEn) for (let r = 2; r <= 24; r += 2) for (let i = 0; i < 16; i++) {
+      const x = Math.floor(pos.x / CUBO + Math.cos(i * Math.PI / 8) * r), z = Math.floor(pos.z / CUBO + Math.sin(i * Math.PI / 8) * r);
+      const p = { x: (x + 0.5) * CUBO, y: sueloEn(x, z) * CUBO, z: (z + 0.5) * CUBO };
+      if (Math.abs(p.y - pos.y) < 3 && vale(p)) { Object.assign(pos, p); return true; }
+    }
     while (pos.y < MUNDO.alto * CUBO && !this.cabe(pos.x, pos.y, pos.z)) pos.y = (Math.floor(pos.y / CUBO + 1e-3) + 1) * CUBO;
     return true;
   }

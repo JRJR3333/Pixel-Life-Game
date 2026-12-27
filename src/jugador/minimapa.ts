@@ -30,6 +30,9 @@ export class Minimapa {
   private readonly descubierto = new Descubierto();
   private readonly recuerdo: Recuerdo;
   private marcas: readonly { en: Punto; tipo: keyof typeof MARCAS }[] = [];
+  /** Mientras se elige un punto se ve el mundo entero, descubierto o no. */
+  private alElegir: ((x: number, z: number) => void) | null = null;
+  private readonly titulo: HTMLElement;
   private sinGuardar = false;
   private cambio = true;
   private ultimo = -Infinity;
@@ -61,7 +64,11 @@ export class Minimapa {
       nodo(marco, 'span', `ju-borde ju-borde-${lado}`, signo).setAttribute('aria-hidden', 'true');
     }
     const textos = nodo(caja, 'div', 'ju-mapa-textos');
-    nodo(textos, 'h2', '', 'Mapa');
+    this.titulo = nodo(textos, 'h2', '', 'Mapa');
+    marco.addEventListener('click', (ev) => {
+      const r = marco.getBoundingClientRect(), metros = (v: number) => Math.min(0.9999, Math.max(0, v)) * MUNDO.lado * CUBO;
+      this.alElegir?.(metros((ev.clientX - r.left) / r.width), metros((ev.clientY - r.top) / r.height));
+    });
     nodo(textos, 'p', '', 'Si sales por un lado, apareces por el contrario.');
     this.estado = nodo(textos, 'p', '');
     this.estado.setAttribute('role', 'status');
@@ -109,7 +116,10 @@ export class Minimapa {
     this.pintarPequeño();
   }
 
-  abrir(): void {
+  /** alElegir: recibe en metros el punto que se toque. */
+  abrir(alElegir: ((x: number, z: number) => void) | null = null): void {
+    this.alElegir = alElegir;
+    this.titulo.textContent = alElegir ? 'Toca adónde quieres ir' : 'Mapa';
     this.guardar();
     const n = CELDAS / PIEZA;
     for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) this.pieza(this.mundo, i, k, n, PASO_GRANDE, () => this.pintarGrande());
@@ -170,7 +180,7 @@ export class Minimapa {
       const c = this.mundo.get(i + k * n);
       if (c) g.drawImage(c, i * PIEZA, k * PIEZA); else faltan++;
     }
-    if (!this.ajustes.mapaEntero) {
+    if (!this.ajustes.mapaEntero && !this.alElegir) {
       for (let k = 0; k < CELDAS; k++) for (let i = 0; i < CELDAS; i++) if (!this.descubierto.tiene(i, k)) g.clearRect(i, k, 1, 1);
     }
     for (const m of this.marcas) this.punto(g, Math.round(m.en.x / CUBO / PASO_GRANDE), Math.round(m.en.z / CUBO / PASO_GRANDE), m.tipo);
