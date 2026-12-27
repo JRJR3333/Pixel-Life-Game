@@ -16,6 +16,7 @@ import { Mochila } from './mochila.ts';
 import { Mandos } from './mandos.ts';
 import type { PedirRelieve } from './mapa.ts';
 import { Minimapa } from './minimapa.ts';
+import { Recuerdo } from './recuerdo.ts';
 import { Tactil } from './tactil.ts';
 import { Teclado } from './teclado.ts';
 
@@ -76,7 +77,7 @@ export function crearJugador(op: OpcionesJugador): Jugador {
   };
   const ponerJugando = (si: boolean) => {
     jugando = si && !vertical;
-    if (jugando) enMapa = false; else mapa?.guardar();
+    if (jugando) enMapa = false; else guardar();
     teclado.activo = pantalla.activo = jugando;
     mandos.soltarTodo();
     teclado.liberar();
@@ -105,7 +106,8 @@ export function crearJugador(op: OpcionesJugador): Jugador {
   };
   const avisos = { vista, mapa: abrirMapa, pausa, usado, hueco: (n: number, sumar: boolean) => mochila.elegir(sumar ? mochila.elegido + n : n) };
 
-  const mochila = new Mochila();
+  const mochila = new Mochila(), recuerdo = new Recuerdo('mochila', op.nacimiento);
+  mochila.deTexto(recuerdo.leer(), (id) => BLOQUES.some((b) => b.id === id));
   const teclado = new Teclado(op.lienzo, mandos, avisos);
   const marco = document.createElement('div');
   marco.style.cssText = 'position:absolute;inset:0;pointer-events:none';
@@ -172,6 +174,11 @@ export function crearJugador(op: OpcionesJugador): Jugador {
   camara.tercera = ajustes.tercera;
   medir();
 
+  // iOS puede cerrar la página sin avisar: además de al parar, se guarda cada poco.
+  const guardar = () => { mapa?.guardar(); if (trabajo) recuerdo.guardar(mochila.aTexto()); };
+  const cadaPoco = setInterval(() => { if (jugando) guardar(); }, 2000);
+  addEventListener('pagehide', guardar, { signal: fin.signal });
+
   const paso = () => {
     antes.x = cuerpo.pos.x; antes.y = cuerpo.pos.y; antes.z = cuerpo.pos.z;
     cuerpo.avanzar(mandos.quiere, mandos.giro);
@@ -225,6 +232,7 @@ export function crearJugador(op: OpcionesJugador): Jugador {
     }),
     destruir() {
       jugando = false;
+      guardar(); clearInterval(cadaPoco);
       fin.abort(); observador.disconnect();
       teclado.destruir(); pantalla.destruir(); mapa?.destruir(); trabajo?.destruir(); interfaz.destruir(); figura.destruir(); marco.remove();
     },

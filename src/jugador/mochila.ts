@@ -31,6 +31,21 @@ export class Mochila {
     return true;
   }
 
+  aTexto(): string { return JSON.stringify({ elegido: this.elegido, huecos: this.huecos }); }
+
+  /** Lo que no vale, o es de un bloque que ya no existe, se deja vacío. */
+  deTexto(texto: string, existe: (id: string) => boolean): void {
+    let g: { elegido?: unknown; huecos?: unknown } | null;
+    try { g = JSON.parse(texto); } catch { return; }
+    if (!Array.isArray(g?.huecos)) return;
+    for (let i = 0; i < this.huecos.length; i++) {
+      const h = g.huecos[i] as Partial<Hueco> | null | undefined;
+      const vale = !!h && typeof h.id === 'string' && existe(h.id) && Number.isInteger(h.cantidad) && h.cantidad! > 0;
+      this.huecos[i] = vale ? { id: h.id!, cantidad: Math.min(h.cantidad!, this.ficha.porHueco) } : null;
+    }
+    this.elegir(Number.isInteger(g.elegido) ? g.elegido as number : 0);
+  }
+
   /** Gasta uno del hueco elegido. */
   gastar(): void {
     const h = this.enMano;
