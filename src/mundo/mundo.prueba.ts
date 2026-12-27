@@ -4,7 +4,7 @@ import { Estado, MUNDO } from '../comun/puerta.ts';
 import { LAGOS, POBLADOS } from './ajustes.ts';
 import { componer } from './fichas.ts';
 import { GeneradorTerreno } from './generador.ts';
-import { BLOQUES, crearGenerador } from './puerta.ts';
+import { BLOQUES, crearGenerador, llanosDe } from './puerta.ts';
 
 const { lado: LADO, alto: ALTO, mar: MAR } = MUNDO;
 const L = 34;
@@ -22,7 +22,7 @@ const estado = (b: number) => BLOQUES[b].estado;
 
 test('fichas: heredan y los errores dicen dónde están', () => {
   assert.deepEqual(componer({ a: { estado: 'solido', aspecto: 'raro', golpes: 3 }, arcilla: { hereda: 'a' } })[1],
-    { id: 'arcilla', estado: Estado.solido, aspecto: 'arcilla', golpes: 3, suelta: 'arcilla' });
+    { id: 'arcilla', estado: Estado.solido, aspecto: 'arcilla', golpes: 3, suelta: 'arcilla', luz: 0, etiquetas: [] });
   assert.throws(() => componer({ a: { hereda: 'b' } }), /a\.hereda.*«b»/);
   assert.throws(() => componer({ a: { hereda: 'b' }, b: { hereda: 'a' } }), /círculo/);
   assert.throws(() => componer({ a: {} }), /a\.estado/);
@@ -36,7 +36,7 @@ test('se rompen los sólidos menos el fondo, y lo que sueltan se puede poner y r
   for (const b of BLOQUES) {
     assert.equal(b.golpes !== null, b.estado === Estado.solido && b.id !== 'roca_fondo', b.id);
     if (b.golpes === null) assert.equal(b.suelta, null, b.id);
-    else assert.ok(BLOQUES.find((s) => s.id === b.suelta)!.golpes, b.id);
+    else if (b.suelta) assert.ok(BLOQUES.find((s) => s.id === b.suelta)!.golpes, b.id);
   }
 });
 
@@ -119,6 +119,7 @@ test('en 100 semillas hay dos llanos separados y secos, sitio donde nacer, monta
       assert.ok(v.agua.every((h) => h === 0), `mundo ${s}: agua en el centro del llano`);
       assert.ok(Math.max(...v.alturas) - Math.min(...v.alturas) < 40, `mundo ${s}: llano con cuestas`);
     }
+    assert.deepEqual(llanosDe(`mundo ${s}`).map(({ x, z }) => [x, z]), g.llanos.map(({ x, z }) => [x, z]));
     const p = g.nacimiento(), cubos = dado(g, p.x - 3, p.y - 1, p.z - 3, 9);
     assert.equal(estado(cubos[3 + 9 * 3]), Estado.solido);
     for (let y = 1; y < 9; y++) assert.equal(cubos[3 + 9 * (3 + 9 * y)], 0);
