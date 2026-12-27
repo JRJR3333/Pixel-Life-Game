@@ -62,7 +62,6 @@ test('cada lección se puede dar: lo que se fabrica tiene receta para entonces',
 test('útiles y recetas: los errores dicen dónde están', () => {
   const bloques = BLOQUES.map((b) => b.id), r = RECETAS[0], [u] = UTILES;
   assert.throws(() => revisarUtiles([{ ...u, dano: 101 }], [], bloques), /palo\.dano/);
-  assert.throws(() => revisarUtiles([{ ...u, id: 'piedra' }], [], bloques), /piedra.*bloque/);
   assert.throws(() => revisarUtiles(UTILES, [r, r], bloques), /repetida/);
   assert.throws(() => revisarUtiles(UTILES, [{ ...r, pide: [{ id: 'oro', cantidad: 1 }] }], bloques), /palo.*«oro»/);
   assert.throws(() => revisarUtiles(UTILES, [{ ...r, junto: 'horno' }], bloques), /«horno»/);

@@ -1,4 +1,5 @@
 // FICHAS DE ÚTILES Y RECETAS de las cavernas. Para añadir uno: copia una ficha y cambia lo que haga falta.
+// Un id que también es de un bloque es la misma cosa: se puede poner y además usar como útil.
 // Los ids se guardan en la mochila: no se cambian nunca. Su dibujo, con el mismo id, lo pone Arte.
 import type { Monton, Receta, Util } from '../comun/puerta.ts';
 import { BLOQUES } from '../mundo/puerta.ts';
@@ -61,7 +62,6 @@ export function revisarUtiles(utiles: readonly Util[], recetas: readonly FichaRe
     if (v !== undefined && !(v >= min && v <= max)) throw new Error(`${donde}: ${v} no está entre ${min} y ${max}`);
   };
   for (const u of utiles) {
-    if (bloques.includes(u.id)) throw new Error(`Útil ${u.id}: ya hay un bloque con ese id`);
     entre(`${u.id}.dano`, u.dano, 1, 100);
     entre(`${u.id}.usos`, u.usos, 1, 10000);
     entre(`${u.id}.abriga`, u.abriga, 0, 40);
