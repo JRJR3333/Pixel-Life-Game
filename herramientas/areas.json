@@ -1,6 +1,6 @@
 {
-  "fase": 3,
-  "trabajan": [1, 2, 3, 6],
+  "fase": 7,
+  "trabajan": [1, 2, 3, 4, 5, 6],
   "carpetas": {
     "1": ["src/motor/", "src/comun/"],
     "2": ["src/mundo/"],

@@ -44,8 +44,12 @@ export interface Bloque {
   aspecto: string;
   /** Golpes a mano para quitarlo, de 1 a 200; null si no se puede quitar. Mientras falte, cuenta como 1. */
   golpes?: number | null;
-  /** Id del bloque que da al quitarlo; null si no da nada. Mientras falte, se da a sí mismo. */
+  /** Id del bloque o del útil que da al quitarlo; null si no da nada. Mientras falte, se da a sí mismo. */
   suelta?: string | null;
+  /** Metros que alumbra. */
+  luz?: number;
+  /** Para que las reglas y las herramientas no miren nombres: `madera`, `piedra`, `calienta`, `cae`. */
+  etiquetas?: readonly string[];
 }
 
 /** Para ver y cambiar cubos sueltos. Lo da Motor; coordenadas de cubo enteras, y se aplica la vuelta del mundo. */
@@ -100,3 +104,5 @@ export interface Arte {
   /** RGBA en sRGB, capa tras capa. La fila 0 de cada una es la de abajo. */
   pintarCapas(): Uint8Array;
 }
+
+export * from './partes.ts';
