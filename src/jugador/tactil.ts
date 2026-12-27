@@ -12,6 +12,7 @@ export class Tactil {
   private readonly base: HTMLElement;
   private readonly palanca: HTMLElement;
   private readonly agachar: HTMLElement;
+  private readonly usar: HTMLButtonElement;
   private readonly mandos: Mandos;
   private readonly fin = new AbortController();
   private readonly doble = new DobleToque(this.ficha.dobleToqueDedo);
@@ -40,6 +41,8 @@ export class Tactil {
       this.botonDeMano('ju-romper', 'Romper', mandos.romper);
       this.botonDeMano('ju-poner', 'Poner', mandos.poner);
     }
+    this.usar = this.botonDeMano('ju-usar', 'Usar', mandos.usar);
+    this.usar.hidden = true;
     const signal = this.fin.signal;
     // Sin esto, Safari toma el doble toque por selección de texto y saca su lupa encima del juego.
     // Aquí dentro todo va con eventos pointer, que siguen llegando; un botón con «click» dejaría de funcionar.
@@ -96,6 +99,12 @@ export class Tactil {
     this.agachar.addEventListener('pointerdown', () => this.ponerAgachar(!mandos.quiere.agachar), { signal });
   }
 
+  /** El botón Usar solo está cuando hay algo que hacer, y dice qué. */
+  ponerUso(texto: string): void {
+    this.usar.hidden = !texto;
+    if (texto && this.usar.textContent !== texto) this.usar.textContent = texto;
+  }
+
   private ponerCorrer(si: boolean): void {
     this.mandos.quiere.correr = si;
     this.base.classList.toggle('ju-pulsado', si);
@@ -107,7 +116,7 @@ export class Tactil {
   }
 
   /** Botón que se puede dejar apretado y arrastrar para mirar a la vez, con el mismo pulgar. */
-  private botonDeMano(clase: string, texto: string, accion: Accion): void {
+  private botonDeMano(clase: string, texto: string, accion: Accion): HTMLButtonElement {
     const b = boton(this.raiz, clase, texto), signal = this.fin.signal;
     let dedo = -1, x = 0, y = 0;
     b.addEventListener('pointerdown', (ev) => {
@@ -128,6 +137,7 @@ export class Tactil {
       b.classList.remove('ju-pulsado');
       accion.sigue = false;
     }, { signal });
+    return b;
   }
 
   private andar(x: number, y: number): void {

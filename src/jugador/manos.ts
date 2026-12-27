@@ -11,6 +11,17 @@ export interface Accion {
   toque: boolean;
 }
 
+/** Lo que cambia al jugar con las demás partes: útiles, seres y avisos. Sin esto, se rompe a mano y nadie se entera. */
+export interface Reglas {
+  /** Cuántos golpes vale uno, con lo que se lleva en la mano. */
+  fuerza(bloque: Bloque): number;
+  golpeado(bloque: Bloque, c: Celda): void;
+  roto(bloque: Bloque, c: Celda): void;
+  puesto(bloque: Bloque, c: Celda): void;
+  /** Lo que no cabe en la mochila. */
+  sobra(id: string, c: Celda): void;
+}
+
 export class Manos {
   readonly ficha = leerFicha('manos', FICHA_MANOS);
   apuntado: Apuntado | null = null;
@@ -23,6 +34,9 @@ export class Manos {
   private esperaRomper = 0;
   private esperaPoner = 0;
   private linea: Linea | null = null;
+  /** Mientras se apunta a un ser, el botón de romper le pega a él. */
+  ocupadas = false;
+  private readonly reglas?: Reglas;
   private readonly cubos: Cubos;
   private readonly estadoEn: EstadoEn;
   private readonly bloques: readonly Bloque[];
@@ -30,7 +44,8 @@ export class Manos {
   private readonly estorba: (c: Celda) => boolean;
 
   /** estorba: ¿ocupa el jugador ese cubo? */
-  constructor(cubos: Cubos, estadoEn: EstadoEn, bloques: readonly Bloque[], mochila: Mochila, estorba: (c: Celda) => boolean) {
+  constructor(cubos: Cubos, estadoEn: EstadoEn, bloques: readonly Bloque[], mochila: Mochila, estorba: (c: Celda) => boolean, reglas?: Reglas) {
+    this.reglas = reglas;
     this.cubos = cubos; this.estadoEn = estadoEn; this.bloques = bloques; this.mochila = mochila; this.estorba = estorba;
   }
 
@@ -42,7 +57,7 @@ export class Manos {
     this.apuntado = mirar();
     if (!igual(this.apuntado?.cubo ?? null, this.golpeando)) this.soltarGolpe();
 
-    if ((romper.sigue || romper.toque) && !this.esperaRomper) {
+    if ((romper.sigue || romper.toque) && !this.esperaRomper && !this.ocupadas) {
       romper.toque = false;
       if (this.apuntado) {
         this.golpear(this.apuntado.cubo);
@@ -82,12 +97,15 @@ export class Manos {
     if (!bloque || bloque.golpes === null) return;
     const hacenFalta = bloque.golpes ?? 1;
     this.golpeando = c;
-    this.roto = ++this.golpes / hacenFalta;
+    this.golpes += this.reglas?.fuerza(bloque) ?? 1;
+    this.roto = Math.min(1, this.golpes / hacenFalta);
+    this.reglas?.golpeado(bloque, c);
     if (this.golpes < hacenFalta) return;
     this.soltarGolpe();
     if (!this.cubos.poner(c.x, c.y, c.z, 0)) return;
     const da = bloque.suelta === undefined ? bloque.id : bloque.suelta;
-    if (da !== null && !this.mochila.guardar(da)) this.llena = true;
+    if (da !== null && !this.mochila.guardar(da)) { this.llena = true; this.reglas?.sobra(da, c); }
+    this.reglas?.roto(bloque, c);
   }
 
   private colocar(c: Celda): boolean {
@@ -96,6 +114,7 @@ export class Manos {
     const n = this.bloques.findIndex((b) => b.id === lleva.id);
     if (n < 1 || !this.cubos.poner(c.x, c.y, c.z, n)) return false;
     this.mochila.gastar();
+    this.reglas?.puesto(this.bloques[n], c);
     return true;
   }
 }

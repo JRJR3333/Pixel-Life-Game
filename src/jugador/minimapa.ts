@@ -1,5 +1,5 @@
 // Mapa pequeño, siempre a la vista, y mapa grande de todo el mundo. El norte (-Z) va siempre arriba.
-import { CUBO, envolver, MUNDO, type Punto } from '../comun/puerta.ts';
+import { copiaCercana, CUBO, envolver, MUNDO, type Punto } from '../comun/puerta.ts';
 import type { Ajustes } from './ajustes.ts';
 import { coloresDeBloques } from './colores.ts';
 import { FICHA_MAPA, leerFicha } from './fichas.ts';
@@ -10,6 +10,7 @@ import { boton, nodo } from './tactil.ts';
 const PIEZA = 64; // puntos de lado de cada trozo que se pide
 const PASO_PEQUEÑO = 4; // cubos por punto: 1 m
 const PASO_GRANDE = MUNDO.lado / CELDAS; // un punto por celda de lo descubierto
+const MARCAS = { bulto: '#ffd23f', poblado: '#ff7a4d' };
 const MAX_PIEZAS = 24; // del mapa pequeño, en memoria
 
 export class Minimapa {
@@ -28,6 +29,7 @@ export class Minimapa {
   private readonly mundo = new Map<number, HTMLCanvasElement | null>();
   private readonly descubierto = new Descubierto();
   private readonly recuerdo: Recuerdo;
+  private marcas: readonly { en: Punto; tipo: keyof typeof MARCAS }[] = [];
   private sinGuardar = false;
   private cambio = true;
   private ultimo = -Infinity;
@@ -79,6 +81,17 @@ export class Minimapa {
   contiene(x: number, y: number): boolean {
     const r = this.boton.getBoundingClientRect();
     return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  }
+
+  /** Sitios que se señalan en los dos mapas. En el pequeño, los que quedan lejos se ven en el borde, hacia su lado. */
+  senalar(marcas: typeof this.marcas): void {
+    if (marcas.length !== this.marcas.length) this.cambio = true;
+    this.marcas = marcas;
+  }
+
+  private punto(g: CanvasRenderingContext2D, x: number, y: number, tipo: keyof typeof MARCAS): void {
+    g.fillStyle = '#14181c'; g.fillRect(x - 4, y - 4, 8, 8);
+    g.fillStyle = MARCAS[tipo]; g.fillRect(x - 3, y - 3, 6, 6);
   }
 
   /** Una vez por imagen. Metros y radianes. Solo redibuja unas pocas veces por segundo y si algo ha cambiado. */
@@ -138,6 +151,11 @@ export class Minimapa {
       const c = this.pieza(this.piezas, i, k, n, PASO_PEQUEÑO, () => { this.cambio = true; });
       if (c) g.drawImage(c, i * PIEZA - x0, k * PIEZA - z0);
     }
+    const metros = PASO_PEQUEÑO * CUBO, vuelta = MUNDO.lado / PASO_PEQUEÑO, borde = (v: number) => Math.max(5, Math.min(lado - 5, v));
+    for (const m of this.marcas) {
+      const x = copiaCercana(m.en.x / metros, this.x, vuelta) - x0, z = copiaCercana(m.en.z / metros, this.z, vuelta) - z0;
+      this.punto(g, borde(Math.round(x)), borde(Math.round(z)), m.tipo);
+    }
     for (const [clave, c] of this.piezas) {
       if (this.piezas.size <= MAX_PIEZAS) break;
       if (c) this.piezas.delete(clave);
@@ -155,6 +173,7 @@ export class Minimapa {
     if (!this.ajustes.mapaEntero) {
       for (let k = 0; k < CELDAS; k++) for (let i = 0; i < CELDAS; i++) if (!this.descubierto.tiene(i, k)) g.clearRect(i, k, 1, 1);
     }
+    for (const m of this.marcas) this.punto(g, Math.round(m.en.x / CUBO / PASO_GRANDE), Math.round(m.en.z / CUBO / PASO_GRANDE), m.tipo);
     this.estado.textContent = faltan ? 'Dibujando el mapa…' : '';
   }
 
