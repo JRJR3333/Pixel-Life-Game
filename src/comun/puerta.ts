@@ -66,15 +66,21 @@ export interface Generador {
   nacimiento(): Punto;
 }
 
-/** Puntos de lado de una textura. Cubre 4 × 4 cubos y se coloca con las coordenadas del mundo. */
-export const TEXTURA = 32;
-
-/** Cómo se ve un bloque. Los nombres son de texturas de Arte. */
-export interface Aspecto { arriba: string; lados: string; abajo: string }
+/**
+ * Cómo se ve un bloque: número de capa de cada cara, opacidad y brillo de 0 a 1, y color para el mapa.
+ * Cada capa son 32 × 32 puntos que cubren 4 × 4 cubos. Arriba y abajo se coloca con x, z; a los lados, con x o z, e y.
+ */
+export interface Aspecto {
+  arriba: number; lados: number; abajo: number;
+  opacidad: number; brillo: number; colorMapa: number | string;
+}
 
 /** Lo que Arte da a Motor. */
 export interface Arte {
-  aspectos: Record<string, Aspecto>;
-  /** TEXTURA × TEXTURA × 4 números (rojo, verde, azul, opacidad), empezando por la fila de arriba. */
-  texturas: Record<string, Uint8Array>;
+  /** Falla si el aspecto no existe. */
+  aspectoDe(id: string): Aspecto;
+  /** Cuántas capas hay; como mucho 256. */
+  CAPAS: number;
+  /** RGBA en sRGB, capa tras capa. La fila 0 de cada una es la de abajo. */
+  pintarCapas(): Uint8Array;
 }
