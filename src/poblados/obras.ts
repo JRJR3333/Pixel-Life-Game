@@ -132,6 +132,22 @@ export class Obras {
     if (cambios.length) this.e.cubos.ponerVarios(cambios);
   }
 
+  /** Para probar: acaba lo empezado y lo roto; con `todas`, también lo que aún no se sabe hacer. Devuelve los nombres. */
+  terminar(todas: boolean, libre: (c: Celda) => boolean): string[] {
+    const hechas = new Set<string>();
+    for (let n = 0; n < OBRAS.length * 2 + 2; n++) {
+      if (!this.tarea && todas) { this.espera = 0; this.avanzar(0, 0, 1, () => true, libre); }
+      const t = this.tarea;
+      if (!t) break;
+      hechas.add(t.obra.ficha.nombre);
+      const quedaba = `${t.obra.van} ${this.rotos.length}`;
+      this.avanzar(1e6, t.obra.ficha.constructores, 1, () => todas, libre);
+      if (`${t.obra.van} ${this.rotos.length}` === quedaba) break; // alguien estorba
+    }
+    this.resto = 0;
+    return [...hechas];
+  }
+
   /** Alguien ha quitado un cubo: si era de una obra, habrá que arreglarlo. */
   quitado(x: number, y: number, z: number): void {
     const p = this.puestos.get(clave(x, y, z));

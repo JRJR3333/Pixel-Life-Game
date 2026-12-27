@@ -6,6 +6,7 @@ import { Fauna } from './fauna.ts';
 import { PERSONAS, POBLADO, revisarFichas } from './fichas.ts';
 import { type Mapa, crearMapa, mirar } from './mapa.ts';
 import { Poblado } from './poblado.ts';
+import { trucosDeVida } from './trucos.ts';
 
 const VERSION = 1;
 const LADO = MUNDO.lado * CUBO;
@@ -44,6 +45,8 @@ export function crearVida(e: Entorno, guardado: unknown, mapa: Mapa = crearMapa(
     if (c.ahora === 0) for (const p of poblados) p.obras.quitado(c.x, c.y, c.z);
   });
 
+  // Hacia dónde mira el jugador: lo dice al apuntar, en cada imagen.
+  const mira = { x: 0, z: -1 };
   const quien = (id: number) => poblados.find((p) => p.vecinos.some((v) => v.p.id === id));
   return {
     vistas,
@@ -66,6 +69,8 @@ export function crearVida(e: Entorno, guardado: unknown, mapa: Mapa = crearMapa(
       return id;
     },
     apuntar(origen: Punto, direccion: Punto, alcance: number): Ser | null {
+      const l = Math.hypot(direccion.x, direccion.z);
+      if (l > 0.01) { mira.x = direccion.x / l; mira.z = direccion.z / l; }
       return [fauna.apuntar(origen, direccion, alcance), ...poblados.map((p) => p.apuntar(origen, direccion, alcance))]
         .reduce((a, b) => (b && (!a || b.distancia < a.distancia) ? b : a), null);
     },
@@ -78,6 +83,7 @@ export function crearVida(e: Entorno, guardado: unknown, mapa: Mapa = crearMapa(
     },
     trato: (id): Trato | null => quien(id)?.trato(id) ?? null,
     aceptar: (id) => quien(id)?.aceptar(id) ?? false,
+    trucos: () => trucosDeVida(e, fauna, poblados, mira),
     guardar: (): Guardado => ({
       version: VERSION, fauna: fauna.guardar(), poblados: poblados.map((p) => p.guardar()), fuegos: fauna.dondeHayFuego(),
     }),

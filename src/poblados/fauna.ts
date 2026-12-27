@@ -82,6 +82,10 @@ export class Fauna {
   private readonly dado: Dado;
   private siguiente = 1;
   private turno = 0;
+  /** Segundos de juego de verdad, para moverse y decidir. El reloj, que puede pararse o ir a saltos, solo cuenta edades y crías. */
+  private tiempo = 0;
+  /** Los animales no hacen daño. Para probar; no se guarda. */
+  pacificos = false;
   /** Cubos que dan miedo: hogueras y fuego. */
   private readonly fuegos = new Map<string, Punto>();
   private readonly e: Entorno;
@@ -161,7 +165,7 @@ export class Fauna {
   }
 
   private meter(zona: Zona, tipo: IdEspecie, x: number, y: number, z: number, nace: number, genes: Genes): Animal {
-    const f = especie(tipo), ahora = this.e.reloj.segundos;
+    const f = especie(tipo), ahora = this.tiempo;
     const vistas: Vista[] = Array.from({ length: f.juntos ?? 1 }, () => ({ figura: tipo, x, y, z, giro: 0, gesto: 'quieto', fase: 0, edad: 1, genes }));
     const a: Animal = {
       ...crearCuerpo(x, y, z, this.dado() * Math.PI * 2), id: this.siguiente++, tipo, f, zona, nace, genes,
@@ -195,6 +199,7 @@ export class Fauna {
   avanzar(dt: number): void {
     const { reloj, jugador } = this.e, ahora = reloj.segundos;
     this.turno++;
+    this.tiempo += dt;
     const zonas = this.elegirZonas();
     // Las cuentas de crías, una zona por imagen.
     if (zonas.length) this.contar(zonas[this.turno % zonas.length]);
@@ -214,7 +219,7 @@ export class Fauna {
       if (!a.puesto) continue;
       if (!huevo) orden++;
       this.activos.push(a);
-      this.pintar(a, ahora, huevo);
+      this.pintar(a, huevo);
       if (!huevo && a.f.caracter === 'hostil' && !a.f.callado) peligro = Math.max(peligro, this.amenaza(a, Math.sqrt(d)));
     }
     this.peligro = Math.round(peligro);
@@ -224,6 +229,8 @@ export class Fauna {
     if (a.hace === 'atacar') return 51 + 49 * Math.max(0, 1 - d / 25);
     return a.hace !== 'huir' && d < 25 ? 1 + 49 * (1 - d / 25) : 0;
   }
+
+  private edad(a: Animal): number { return edadDe(this.e.reloj.segundos - a.nace, a.f.adulto); }
 
   /** Lo asienta en su sitio cuando los cubos han llegado. Devuelve si ya está. */
   private colocar(a: Animal): boolean {
@@ -244,7 +251,7 @@ export class Fauna {
 
   private mover(a: Animal, dt: number, d: number): void {
     if (!this.colocar(a)) return;
-    const ahora = this.e.reloj.segundos, { f } = a, corre = a.hace === 'huir' || a.hace === 'atacar';
+    const ahora = this.tiempo, { f } = a, corre = a.hace === 'huir' || a.hace === 'atacar';
     a.golpe = Math.max(0, a.golpe - dt * 3);
     a.aliento = Math.min(1, Math.max(0, a.aliento + (corre ? -dt / f.aguante : dt / f.descanso)));
     if (a.aliento === 0) a.cansado = true;
@@ -252,7 +259,7 @@ export class Fauna {
     if (ahora >= a.piensa) this.pensar(a, ahora, d);
 
     const velocidad = (corre ? f.correr * (a.cansado ? f.cansado : 1) : a.hace === 'andar' ? f.andar : 0)
-      * factor(a.genes, 'velocidad') * (0.6 + 0.4 * edadDe(ahora - a.nace, f.adulto));
+      * factor(a.genes, 'velocidad') * (0.6 + 0.4 * this.edad(a));
     const { x: jx, y: jy, z: jz } = this.e.jugador, ix = this.cerca(jx, a.x), iz = this.cerca(jz, a.z);
     let anda = velocidad;
     if (a.hace === 'atacar') {
@@ -298,12 +305,12 @@ export class Fauna {
       this.altitud(a, true);
       return;
     }
-    const cria = edadDe(ahora - a.nace, f.adulto) < 0.7, dormido = a.hace === 'dormir';
+    const cria = this.edad(a) < 0.7, dormido = a.hace === 'dormir';
     const ve = f.ve * (dormido ? 0.4 : f.noche === 'activo' && luz < 0.3 ? 1.25 : 1), alterado = a.alterado > ahora;
     const alturas = Math.abs(j.y - a.y) < (f.medio === 'aire' ? 12 : 5);
     const loVe = alturas && (alterado ? d < 30 : d < ve) && (d < 3 || seVen(this.e.estadoEn, a.x, a.y + f.alto * 0.8, a.z, a.x + this.cerca(j.x, a.x), j.y + 1.5, a.z + this.cerca(j.z, a.z)));
     const persigue = a.hace === 'atacar' && alturas && d < ve * 1.8;
-    if ((loVe || persigue) && f.dano > 0 && !cria && (f.caracter === 'hostil' || alterado) && !a.cansado) {
+    if ((loVe || persigue) && !this.pacificos && f.dano > 0 && !cria && (f.caracter === 'hostil' || alterado) && !a.cansado) {
       if (a.hace !== 'atacar') this.voz(a, 'alerta');
       a.hace = 'atacar';
       a.hasta = ahora + 1;
@@ -394,12 +401,12 @@ export class Fauna {
   }
 
   private voz(a: Animal, animo: 'tranquilo' | 'alerta' | 'herido'): void {
-    this.e.sucesos.emitir('voz', { figura: a.tipo, animo, en: { x: a.x, y: a.y + a.f.alto, z: a.z }, edad: edadDe(this.e.reloj.segundos - a.nace, a.f.adulto) });
+    this.e.sucesos.emitir('voz', { figura: a.tipo, animo, en: { x: a.x, y: a.y + a.f.alto, z: a.z }, edad: this.edad(a) });
   }
 
-  private pintar(a: Animal, ahora: number, huevo: boolean): void {
-    const { jugador } = this.e, x = copiaCercana(a.x, jugador.x, LADO), z = copiaCercana(a.z, jugador.z, LADO);
-    const corre = a.hace === 'huir' || a.hace === 'atacar', edad = edadDe(ahora - a.nace, a.f.adulto), n = a.vistas.length;
+  private pintar(a: Animal, huevo: boolean): void {
+    const { jugador } = this.e, ahora = this.tiempo, x = copiaCercana(a.x, jugador.x, LADO), z = copiaCercana(a.z, jugador.z, LADO);
+    const corre = a.hace === 'huir' || a.hace === 'atacar', edad = this.edad(a), n = a.vistas.length;
     const enAire = a.f.medio === 'aire' && (n > 1 || a.y > a.altura + 0.15 || a.hace === 'andar' || corre);
     for (let i = 0; i < n; i++) {
       const v = a.vistas[i];
@@ -472,7 +479,7 @@ export class Fauna {
     for (const a of this.activos) {
       const x = this.cerca(a.x, o.x), z = this.cerca(a.z, o.z);
       if (x * x + z * z > (alcance + 2) ** 2) continue;
-      const huevo = a.nace > this.e.reloj.segundos, m = huevo ? 0.4 : 0.5 + 0.5 * edadDe(this.e.reloj.segundos - a.nace, a.f.adulto);
+      const huevo = a.nace > this.e.reloj.segundos, m = huevo ? 0.4 : 0.5 + 0.5 * this.edad(a);
       const distancia = corte(o.x, o.y, o.z, d.x, d.y, d.z, o.x + x, a.y, o.z + z, Math.max(0.35, (huevo ? 0.6 : a.f.ancho) * m), Math.max(0.35, a.f.alto * m));
       if (distancia <= Math.min(alcance, mejor?.distancia ?? Infinity)) mejor = { id: a.id, especie: a.tipo, nombre: huevo ? `Huevo de ${a.f.nombre.toLowerCase()}` : a.f.nombre, distancia };
     }
@@ -483,9 +490,9 @@ export class Fauna {
   golpear(id: number, dano: number): boolean {
     const a = this.activos.find((b) => b.id === id);
     if (!a) return false;
-    const ahora = this.e.reloj.segundos, en = { x: a.x, y: a.y, z: a.z }, { sucesos } = this.e;
+    const ahora = this.tiempo, en = { x: a.x, y: a.y, z: a.z }, { sucesos } = this.e;
     a.zona.tocada = true;
-    if (a.nace > ahora) {
+    if (a.nace > this.e.reloj.segundos) {
       this.quitar(a);
       sucesos.emitir('cae', { id: 'huevo', cantidad: 1, en });
       return true;
@@ -504,9 +511,39 @@ export class Fauna {
     sucesos.emitir('hecho', { tipo: 'cazar', de: a.tipo, en });
     sucesos.emitir('particulas', { tipo: 'humo', en: { ...en, y: en.y + a.f.alto / 2 }, cuantas: 8 });
     // De una cría sale la mitad, y siempre algo.
-    const parte = edadDe(ahora - a.nace, a.f.adulto) < 1 ? 0.5 : 1;
+    const parte = this.edad(a) < 1 ? 0.5 : 1;
     for (const [que, cuantos] of Object.entries(a.f.da)) sucesos.emitir('cae', { id: que, cantidad: Math.ceil(cuantos * parte), en });
     return true;
+  }
+
+  // --- Para probar
+
+  /** Pone un adulto en ese sitio, o al lado, donde quepa. Devuelve false si no cabe. */
+  crear(tipo: IdEspecie, cerca: Punto): boolean {
+    const f = especie(tipo), en = this.e.estadoEn, y = cubo(cerca.y), alto = Math.max(1, Math.ceil(f.alto / CUBO));
+    const i = envolver(Math.floor(cerca.x / CUBO / ZONA), POR_LADO), k = envolver(Math.floor(cerca.z / CUBO / ZONA), POR_LADO), clave = i + k * POR_LADO;
+    // Los de tierra, a un par de pasos como mucho; los peces, en el agua más cercana.
+    for (let r = 0; r <= (f.medio === 'agua' ? 80 : 8); r += 2) for (let n = 0; n < (r ? 16 : 1); n++) {
+      const x = cubo(cerca.x) + Math.round(Math.cos(n * Math.PI / 8) * r), z = cubo(cerca.z) + Math.round(Math.sin(n * Math.PI / 8) * r);
+      let s: number | null = null;
+      if (f.medio === 'agua') { for (let b = y + 2; b > y - 16 && s === null; b--) if (en(x, b, z) === Estado.liquido && en(x, b - 1, z) === Estado.liquido) s = b - 1; }
+      else if ((s = pisar(en, x, y, z, 8, 12, alto)) !== null && en(x, s, z) === Estado.liquido) s = null;
+      if (s === null) continue;
+      let zona = this.zonas.get(clave);
+      if (!zona) this.zonas.set(clave, zona = this.crearZona(i, k));
+      this.meter(zona, tipo, envolver((x + 0.5) * CUBO, LADO), s * CUBO, envolver((z + 0.5) * CUBO, LADO), this.e.reloj.segundos - f.adulto * DIA, alAzar(this.dado));
+      zona.tocada = true;
+      return true;
+    }
+    return false;
+  }
+
+  /** Quita los hostiles a menos de esos metros y dice cuántos eran. */
+  quitarHostiles(metros: number): number {
+    const { jugador: j } = this.e;
+    const van = this.activos.filter((a) => a.f.caracter === 'hostil' && Math.hypot(this.cerca(a.x, j.x), this.cerca(a.z, j.z)) < metros);
+    for (const a of van) { a.zona.tocada = true; this.quitar(a); }
+    return van.length;
   }
 
   private quitar(a: Animal): void {

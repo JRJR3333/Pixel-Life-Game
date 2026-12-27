@@ -277,3 +277,74 @@ test('ningún plano repite un cubo ni se sale de su medida', () => {
     for (const p of piezas) assert.ok(Math.max(Math.abs(p.x), Math.abs(p.z)) <= medio && p.y >= 0 && p.bloque > 0, id);
   }
 });
+
+const truco = (p: ReturnType<typeof partida>, id: string) => p.vida.trucos!().find((t) => t.id === id)!;
+
+test('ajustes: crea cualquier animal delante, y sin ataques nadie muerde', () => {
+  const p = partida();
+  p.correr(1);
+  p.vida.apuntar({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, 1);
+  const crear = truco(p, 'crear-animal');
+  for (const { id } of crear.opciones!) {
+    const antes = new Set([...(p.vida.fauna as Fauna)['zonas'].values()].flatMap((z) => z.animales.map((a) => a.id)));
+    const dice = crear.usar(id);
+    const nuevo = [...(p.vida.fauna as Fauna)['zonas'].values()].flatMap((z) => z.animales).find((a) => !antes.has(a.id));
+    if (id === 'pez') continue; // depende de que haya agua cerca
+    assert.ok(nuevo && nuevo.tipo === id, `${id}: ${dice}`);
+    assert.ok(nuevo.x > p.jugador.x + 1.5 && Math.hypot(nuevo.x - p.jugador.x - 4, nuevo.z - p.jugador.z) < 2.5, id);
+  }
+  truco(p, 'ataques').usar('no');
+  assert.equal(truco(p, 'ataques').elegida!(), 'no');
+  p.correr(10);
+  assert.equal(sucesos(p, 'dano').length, 0);
+  assert.ok(p.vida.vistas.some((v) => v.figura === 'oso'));
+  truco(p, 'ataques').usar('si');
+  p.correr(10);
+  assert.ok(sucesos(p, 'dano').length > 0);
+  truco(p, 'quitar-hostiles').usar();
+  p.vida.avanzar(0.05);
+  assert.ok(!(p.vida.fauna as Fauna).activos.some((a) => a.f.caracter === 'hostil' && Math.hypot(a.x - p.jugador.x, a.z - p.jugador.z) < 55));
+});
+
+test('ajustes: termina lo empezado, lo construye todo y añade personas', () => {
+  const p = partida();
+  p.correr(60);
+  const { obras } = p.poblados[0], acabadas = () => obras.lista.filter((o) => o && o.van === o.plano.piezas.length).length;
+  assert.equal(acabadas(), 3);
+  assert.match(truco(p, 'terminar-obras').usar() as string, /paravientos/);
+  assert.equal(acabadas(), 4);
+  assert.match(truco(p, 'terminar-obras').usar() as string, /No hay/);
+  truco(p, 'todas-las-obras').usar();
+  assert.equal(acabadas(), 10);
+  assert.match(truco(p, 'anadir-persona').usar() as string, /Umbra/);
+  p.correr(1);
+  assert.equal(p.poblados[0].personas, 11);
+  assert.equal(p.vida.vistas.filter((v) => v.figura === 'persona').length, 11);
+});
+
+test('adelantar 20 días de golpe no para el juego ni vacía el poblado, y la gente sigue en su sitio', () => {
+  const p = partida(['fuego', 'choza']);
+  p.correr(5);
+  p.reloj.segundos += 20 * DIA;
+  let peor = 0;
+  p.pasar(3, (dt) => { const t = performance.now(); p.vida.avanzar(dt); peor = Math.max(peor, performance.now() - t); });
+  assert.ok(peor < 150, `${peor} ms`);
+  for (const q of p.poblados) {
+    assert.equal(q.censo.dia, p.reloj.dia);
+    assert.ok(q.personas >= 5, `${q.personas}`);
+    assert.ok(q.obras.lista.filter((o) => o && o.van === o.plano.piezas.length).length >= 8);
+  }
+  const { vecinos } = p.poblados[0];
+  assert.ok(vecinos.filter((v) => v.p.oficio && v.llega).length >= vecinos.filter((v) => v.p.oficio).length * 0.6);
+});
+
+test('con el día a ×60 y con el día parado todo sigue vivo', () => {
+  const p = partida(['fuego', 'choza']);
+  p.pasar(100, (dt) => p.vida.avanzar(dt), 0.05, 60); // cinco días
+  for (const q of p.poblados) assert.ok(q.personas >= 8 && q.censo.dia === p.reloj.dia);
+  assert.ok(p.poblados[0].obras.lista[5]!.van > 100);
+  const { activos } = p.vida.fauna as Fauna, antes = activos.map((a) => [a, a.recorrido] as const), andaban = p.poblados[0].vecinos.map((v) => v.recorrido);
+  p.pasar(60, (dt) => p.vida.avanzar(dt), 0.05, 0);
+  assert.ok(antes.filter(([a, r]) => a.recorrido > r).length > antes.length / 3);
+  assert.ok(p.poblados[0].vecinos.some((v, i) => v.recorrido > andaban[i]));
+});
