@@ -2,11 +2,12 @@
 import { PCFShadowMap, Vector3, WebGLRenderer } from 'three';
 import * as arte from '../arte/puerta.ts';
 import { crearSucesos, CUBO, Estado, MUNDO, type Punto } from '../comun/puerta.ts';
-import { crearHistoria } from '../historia/puerta.ts';
+import { crearHistoria, UTILES } from '../historia/puerta.ts';
 import { crearJugador, type Jugador } from '../jugador/puerta.ts';
 import { crearAlcance } from './alcance.ts';
 import { elegirAjustes, LADO_MUNDO } from './ajustes.ts';
-import { BLOQUES, VERSION_GENERADOR } from '../mundo/puerta.ts';
+import { BLOQUES, crearMateria, VERSION_GENERADOR } from '../mundo/puerta.ts';
+import { crearVida } from '../poblados/puerta.ts';
 import { crearCalidad } from './calidad.ts';
 import { Cambios } from './cambios.ts';
 import { crearEscena } from './escena.ts';
@@ -20,8 +21,7 @@ import { crearVivo, type Fabricas } from './vivo.ts';
 
 /** Lo pone construir.mjs: falso en lo publicado mientras Juan no apruebe la versión 0.1. */
 declare const CON_VIDA: boolean;
-/** Las partes vivas de cada área, según van llegando. */
-const FABRICAS: Fabricas = { historia: crearHistoria };
+const FABRICAS: Fabricas = { materia: crearMateria, vida: crearVida, historia: crearHistoria };
 const GUARDAR_CADA = 5; // s
 
 /** Provisional: cada partida tendrá la suya cuando se pueda guardar. */
@@ -76,7 +76,7 @@ function arrancar(cambios: Cambios, partida: Partida) {
     terreno.alCambiar = (c, antes, ahora) => sucesos.emitir('cubo', { ...c, antes, ahora });
     escena.add(luces!.objeto, ...vivo.objetos, ...sentidos!.objetos);
   }
-  const guardar = () => { if (vivo && jugador) partida.guardar({ ...vivo.guardar(), pies: { ...pies } }); };
+  const guardar = () => { if (vivo && jugador) partida.guardar({ ...vivo.guardar(), jugador: jugador.guardar(), pies: { ...pies } }); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) guardar(); });
   addEventListener('pagehide', guardar);
   const cargando = por('cargando');
@@ -84,6 +84,7 @@ function arrancar(cambios: Cambios, partida: Partida) {
   const empezar = (): Jugador => {
     const j = crearJugador({
       estadoEn: terreno.estadoEn, relieve: terreno.relieve, cubos: terreno.cubos, lienzo, interfaz: por('interfaz'), nacimiento: despejar(terreno), lado: LADO_MUNDO * CUBO,
+      ...(vivo && { entorno: vivo.entorno, guardado: partida.guardadas.jugador ?? null, utiles: UTILES, icono: arte.icono }),
     });
     escena.add(j.figura);
     // Todo preparado antes de jugar, para que no haya un tirón la primera vez que se ve cada cosa.
@@ -152,7 +153,7 @@ function arrancar(cambios: Cambios, partida: Partida) {
         jugador.camara.getWorldDirection(mira);
         sentidos.avanzar(segundos, {
           camara: jugador.camara.position, giro: Math.atan2(-mira.x, -mira.z), hondura, jugando: jugador.jugando,
-          fuego: Math.min(1, luces!.cercania), vistas: vivo.entorno.vida?.vistas ?? [],
+          fuego: Math.min(1, luces!.cercania), vistas: [...jugador.vistas, ...vivo.entorno.vida?.vistas ?? []],
         });
       }
       seguir(jugador.posicion, hondura, despejado, sentidos?.luz());
