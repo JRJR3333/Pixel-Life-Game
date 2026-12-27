@@ -75,6 +75,9 @@ export const DIBUJOS: Record<string, Dibujo> = {
   tabla: { trazo: 'tablas', tonos: [0x6f4a42, 0xa3734f, 0xbb8a5d, 0xd4a874] },
   cesta: { trazo: 'trenza', tonos: [0x74503f, 0xa67a4c, 0xc79a5c, 0xe3bd7a] },
   piel: { trazo: 'matas', tonos: [0x5b3a36, 0x7f5546, 0xa17257, 0xc49a74] },
+  trigo: { trazo: 'paja', tonos: [0x8f8a45, 0xc9a24c, 0xe6c264, 0xfbe59a] },
+  bayas: { trazo: 'follaje', tonos: [0x2c5442, 0x3f7350, 0x5a9160, 0x8fb56c], vetas: [0x8a2f5c, 0xe0607a] },
+  carne: { trazo: 'nevada', tonos: [0x7d2f3c, 0xa84448, 0xb8504c, 0xf0cdb8] },
   tela_a: { trazo: 'tela', tonos: [0x8a3340, 0xb24a4a, 0xc9605a, 0xe89a7a] },
   tela_b: { trazo: 'tela', tonos: [0x2b5474, 0x3f7793, 0x5592a8, 0x93c4c4] },
 };
@@ -116,6 +119,9 @@ export const ASPECTOS: Record<string, FichaAspecto> = {
   mesa: { arriba: 'cesta', lados: 'tabla', abajo: 'tabla' },
   cesta: { arriba: 'cesta', lados: 'cesta', abajo: 'cesta' },
   piel: { arriba: 'piel', lados: 'piel', abajo: 'piel' },
+  trigo: { arriba: 'trigo', lados: 'trigo', abajo: 'trigo' },
+  bayas: { arriba: 'bayas', lados: 'bayas', abajo: 'bayas' },
+  carne: { arriba: 'carne', lados: 'carne', abajo: 'carne' },
   tela_a: { arriba: 'tela_a', lados: 'tela_a', abajo: 'tela_a' },
   tela_b: { arriba: 'tela_b', lados: 'tela_b', abajo: 'tela_b' },
 };
