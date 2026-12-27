@@ -1,4 +1,5 @@
 // Ajustes y topes del motor, juntos para poder enlazarlos más adelante a un panel.
+import { MUNDO } from '../comun/puerta.ts';
 
 export interface Ajustes {
   /** Tope de puntos de pantalla por punto de dibujo: más es más nítido y más caro. */
@@ -18,5 +19,5 @@ const MOVIL: Ajustes = { ...ORDENADOR, nitidezMaxima: 1.5, sombras: 1024, niebla
 
 export const elegirAjustes = (tactil: boolean): Ajustes => (tactil ? MOVIL : ORDENADOR);
 
-/** Cubos de lado del mundo de prueba. Potencia de 2. */
-export const LADO_MUNDO = 8192;
+/** Cubos de lado del mundo de prueba. */
+export const LADO_MUNDO = MUNDO.lado;
