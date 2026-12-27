@@ -5,6 +5,8 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { copiaCercana, envolver, Estado, type Bloque } from '../src/comun/puerta.ts';
 import { Almacen } from '../src/motor/almacen.ts';
+import { Cambios } from '../src/motor/cambios.ts';
+import { desempaquetar, empaquetar } from '../src/motor/guardado.ts';
 import { CARAS_TAPA, CON_MARGEN, crearTablas, juntar, mallarZona, tapa, ZONA, type Caras } from '../src/motor/mallar.ts';
 // @ts-expect-error herramienta sin tipos
 import { buscarFallos } from '../herramientas/limites.mjs';
@@ -83,6 +85,52 @@ test('el almacén da la vuelta al mundo y avisa de lo que falta', () => {
   assert.ok(a.falta(Almacen.clave(-1, -1), 5) && !a.falta(Almacen.clave(-1, -1), 8));
   a.soltar(Almacen.clave(-1, -1));
   assert.equal(a.estadoEn(-1, 700, -1), Estado.sinCargar);
+});
+
+test('poner y quitar cubos, también encima de lo cargado', () => {
+  const a = new Almacen(BLOQUES);
+  a.guardar(Almacen.clave(0, 0), [{ zy: 6, datos: 1 }]);
+  a.poner(3, 200, 4, 0);
+  assert.equal(a.bloqueEn(3, 200, 4), 0);
+  assert.equal(a.bloqueEn(4, 200, 4), 1);
+  assert.equal(a.estadoEn(3, 200, 4), Estado.aire);
+  a.poner(3, 300, 4, 1); // dos zonas más arriba, donde solo había aire
+  assert.equal(a.bloqueEn(3, 300, 4), 1);
+  assert.equal(a.bloqueEn(3, 299, 4), 0);
+  assert.equal(a.estadoEn(3, 230, 4), Estado.aire);
+  assert.equal(a.bloqueEn(3, 100, 4), -1);
+  assert.equal(a.bloqueEn(40, 200, 4), -1);
+});
+
+test('un cambio en el borde llega a los dos trozos, también en la vuelta del mundo', () => {
+  const c = new Cambios();
+  c.poner(8191, 210, 5, 2);
+  c.poner(8191, 210, 5, 1);
+  assert.deepEqual([...c.alrededor(255, 0)!], [32, 210, 6, 1]);
+  assert.deepEqual([...c.alrededor(0, 0)!], [0, 210, 6, 1]);
+  assert.deepEqual([...c.alrededor(-1, 0)!], [32, 210, 6, 1]);
+  assert.equal(c.alrededor(1, 0), undefined);
+  assert.equal(c.alrededor(255, 1), undefined);
+});
+
+test('lo guardado va por id: aguanta otro orden de bloques y conserva los que ya no existen', () => {
+  const guardada = empaquetar(new Map([[7, 1], [40, 0], [9, 2]]), BLOQUES);
+  const otros = [BLOQUES[0], bloque('nuevo', Estado.solido), BLOQUES[1]]; // sin agua
+  const { zona, perdidos } = desempaquetar(guardada, otros);
+  assert.deepEqual([...zona], [[7, 2], [40, 0]]);
+  assert.deepEqual([...perdidos], [[9, 'agua']]);
+  assert.deepEqual(desempaquetar(empaquetar(zona, otros, perdidos), BLOQUES).zona, new Map([[7, 1], [40, 0], [9, 2]]));
+});
+
+test('solo se guardan las zonas tocadas desde la última vez', () => {
+  const c = new Cambios();
+  let avisos = 0;
+  c.alTocar = () => { avisos++; };
+  c.cargar(0, 6, new Map([[1, 1]]));
+  c.poner(2, 6 * 32, 0, 1); c.poner(3, 6 * 32, 0, 1);
+  assert.equal(avisos, 2);
+  assert.deepEqual(c.sacarTocadas().map((t) => [t.clave, t.zy, t.zona.size]), [[0, 6, 3]]);
+  assert.equal(c.sacarTocadas().length, 0);
 });
 
 test('el comprobador de límites acepta la puerta y rechaza lo demás', () => {
