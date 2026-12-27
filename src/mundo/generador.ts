@@ -3,7 +3,7 @@ import type { Generador, Punto } from '../comun/puerta.ts';
 import { ARBOLES, CUEVAS, TERRENO } from './ajustes.ts';
 import { type Arbol, bloqueDeArbol, crearArbol, VUELO } from './arboles.ts';
 import { AIRE, numeroDeBloque } from './fichas.ts';
-import { ALTO, dentro, LADO, MAR } from './medidas.ts';
+import { dentro, LADO, MAR } from './medidas.ts';
 import { type Llano, Relieve } from './relieve.ts';
 import { azar, numeroDe, ruido2, ruido3, suave } from './ruido.ts';
 
