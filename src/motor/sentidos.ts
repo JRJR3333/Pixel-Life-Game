@@ -26,11 +26,12 @@ export interface ArteVivo {
     actualizar(estado: { hora: number; hondura: number; lluvia: number; altura: number; agua: number; fuego: number; peligro: number }, dt: number): void;
   };
 }
-export interface Mirada { camara: Punto; giro: number; hondura: number; fuego: number; vistas: readonly Vista[]; jugando: boolean }
+export interface Mirada { camara: Punto; giro: number; hondura: number; fuego: number; /** Metros hasta donde se ve. */ lejos: number; vistas: readonly Vista[]; jugando: boolean }
 export interface Sentidos { objetos: Object3D[]; luz(): Luz; avanzar(segundos: number, m: Mirada): void }
 
-const MAX_FIGURAS = 80, MAX_PARTICULAS = 600;
+const MAX_FIGURAS = 160, MAX_PARTICULAS = 600;
 const CUMBRE = 100; // m sobre el mar a los que el viento suena del todo
+const NIEVA = 5; // grados
 const TECHO = 160; // cubos por encima del jugador en los que se busca techo para la lluvia
 const RUIDO: Partial<Record<MapaSucesos['hecho']['tipo'], 'golpe' | 'romper' | 'poner'>> = { golpear: 'golpe', quitar: 'romper', poner: 'poner' };
 
@@ -41,6 +42,17 @@ export function techoEn(estadoEn: EstadoEn, x: number, z: number, y: number): nu
     if (e === Estado.solido || e === Estado.liquido) return h + 1;
   }
   return y - TECHO;
+}
+
+/** Las que pueden verse: ni tras la niebla ni a la espalda. Primero las cercanas, por si no caben todas. */
+export function aLaVista(vistas: readonly Vista[], { camara, giro, lejos }: Pick<Mirada, 'camara' | 'giro' | 'lejos'>): Vista[] {
+  const r: { v: Vista; d: number }[] = [], dx = -Math.sin(giro), dz = -Math.cos(giro);
+  for (const v of vistas) {
+    const x = v.x - camara.x, z = v.z - camara.z, d = Math.hypot(x, z);
+    // A menos de 20 m se dibuja aunque esté detrás: su sombra puede verse.
+    if (d < lejos && (d < 20 || x * dx + z * dz > 0)) r.push({ v, d });
+  }
+  return r.sort((a, b) => a.d - b.d).map((e) => e.v);
 }
 
 /** mar: altura del agua, en metros. */
@@ -92,10 +104,10 @@ export function crearSentidos(arte: ArteVivo, entorno: Entorno, bloques: readonl
         falta = 1;
         techos.clear();
         agua = aguaCerca();
-        nieva = (entorno.materia?.clima.temperaturaEn(jugador) ?? 15) <= 0;
+        nieva = (entorno.materia?.clima.temperaturaEn(jugador) ?? 15) <= NIEVA;
       }
       lluvia = entorno.materia?.clima.lluvia ?? 0;
-      figuras.pintar(m.vistas);
+      figuras.pintar(aLaVista(m.vistas, m));
       cielo.actualizar(m.camara, reloj.hora, lluvia, m.hondura, reloj.segundos);
       const quieto = m.jugando ? segundos : 0;
       particulas.clima(lluvia > 0.02 && m.hondura < 0.5 ? (nieva ? 'nieve' : 'lluvia') : 'nada', lluvia, techo);

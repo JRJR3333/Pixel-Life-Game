@@ -2,11 +2,17 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { crearSucesos, Estado, type Entorno } from '../src/comun/puerta.ts';
 import { MEDIODIA } from '../src/motor/escena.ts';
-import { crearSentidos, techoEn, type ArteVivo } from '../src/motor/sentidos.ts';
+import { aLaVista, crearSentidos, techoEn, type ArteVivo } from '../src/motor/sentidos.ts';
 
 test('el techo de la lluvia es lo más alto que hay encima, también el agua', () => {
   assert.equal(techoEn((_x, y) => (y === 30 || y < 10 ? Estado.solido : Estado.aire), 0, 0, 12), 31);
   assert.equal(techoEn((_x, y) => (y < 10 ? Estado.liquido : Estado.aire), 0, 0, 12), 10);
+});
+
+test('solo se dibuja lo que puede verse, y primero lo cercano', () => {
+  const en = (x: number, z: number) => ({ figura: 'lobo', x, y: 0, z, giro: 0, gesto: 'quieto' as const, fase: 0 });
+  const r = aLaVista([en(0, -90), en(0, -120), en(0, 50), en(0, 10), en(5, -30)], { camara: { x: 0, y: 0, z: 0 }, giro: 0, lejos: 100 });
+  assert.deepEqual(r.map((v) => v.z), [10, -30, -90]);
 });
 
 test('romper un bloque suena y suelta trozos; bajo tierra no llueve y con frío nieva', () => {
@@ -29,7 +35,7 @@ test('romper un bloque suena y suelta trozos; bajo tierra no llueve y con frío 
   sucesos.emitir('hecho', { tipo: 'quitar', de: 'hierba', en });
   sucesos.emitir('hecho', { tipo: 'cazar', de: 'lobo', en });
   assert.deepEqual(dicho.splice(0), ['romper cesped', 'trozos 14 cesped']);
-  const m = { camara: en, giro: 0, hondura: 0, fuego: 0, vistas: [], jugando: true };
+  const m = { camara: en, giro: 0, hondura: 0, fuego: 0, lejos: 100, vistas: [], jugando: true };
   s.avanzar(0.1, m);
   grados = -3;
   s.avanzar(2, m);

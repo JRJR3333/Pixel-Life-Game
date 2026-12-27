@@ -152,7 +152,7 @@ function arrancar(cambios: Cambios, partida: Partida) {
       if (vivo && sentidos) {
         jugador.camara.getWorldDirection(mira);
         sentidos.avanzar(segundos, {
-          camara: jugador.camara.position, giro: Math.atan2(-mira.x, -mira.z), hondura, jugando: jugador.jugando,
+          camara: jugador.camara.position, giro: Math.atan2(-mira.x, -mira.z), hondura, jugando: jugador.jugando, lejos: despejado,
           fuego: Math.min(1, luces!.cercania), vistas: [...jugador.vistas, ...vivo.entorno.vida?.vistas ?? []],
         });
       }
