@@ -8,6 +8,7 @@ export { BLOQUES } from './fichas.ts';
 export { VERSION_GENERADOR } from './ajustes.ts';
 
 export const crearGenerador = (semilla: string): Generador => new GeneradorTerreno(semilla);
+export { crearMateria } from './materia.ts';
 
 /** Centros de los llanos reservados para los poblados, en cubos; `y` es el primer cubo libre. */
 export function llanosDe(semilla: string): Punto[] {

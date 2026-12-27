@@ -30,6 +30,8 @@ export interface DatosBloque {
   quemado?: string;
   /** Grados que suma a su lado; bajan hasta cero a los dos metros. */
   calor?: number;
+  /** Puntos de vida por segundo que quita al tocarlo, de 0 a 100, y puntos de sed que da al beberlo. */
+  quema?: number; sed?: number;
   /** En qué se convierte cuando el sitio está a 0 °C o menos, y cuando está por encima. */
   helado?: string; fundido?: string;
   /** Se cubre con este bloque si lo tiene al lado y hay aire encima. */
@@ -53,13 +55,13 @@ const DATOS: Record<string, DatosBloque> = {
   hojas: { estado: 'solido', golpes: 1, arde: 0.15, arbol: 'hojas', etiquetas: ['planta'] },
   hojas_claras: { hereda: 'hojas' },
   hojas_pino: { hereda: 'hojas' },
-  agua: { estado: 'liquido', golpes: null, corre: { de: 'agua', nivel: 12 }, renace: true, moja: true, helado: 'hielo' },
-  lava: { estado: 'liquido', golpes: null, corre: { de: 'lava', nivel: 6 }, mojado: 'piedra_oscura', calor: 120, luz: 14, etiquetas: ['calienta'] },
+  agua: { estado: 'liquido', golpes: null, corre: { de: 'agua', nivel: 12 }, renace: true, moja: true, helado: 'hielo', sed: 20 },
+  lava: { estado: 'liquido', golpes: null, corre: { de: 'lava', nivel: 6 }, mojado: 'piedra_oscura', calor: 120, luz: 14, quema: 40, etiquetas: ['calienta'] },
   hielo: { estado: 'solido', golpes: 4, fundido: 'agua', etiquetas: ['piedra'] },
   /** Lo que arde se vuelve fuego unos segundos. Si lo coloca alguien, como en una hoguera, se queda encendido y no contagia. */
-  fuego: { estado: 'solido', golpes: 1, suelta: null, calor: 60, luz: 10, mojado: 'ceniza', etiquetas: ['calienta'] },
+  fuego: { estado: 'solido', golpes: 1, suelta: null, calor: 60, luz: 10, quema: 15, mojado: 'ceniza', etiquetas: ['calienta'] },
   /** Hoguera: no se apaga sola ni propaga el fuego. */
-  brasas: { hereda: 'fuego', calor: 40, luz: 5 },
+  brasas: { hereda: 'fuego', calor: 40, luz: 5, quema: 8 },
   ceniza: { hereda: 'arena' },
   ramas: { estado: 'solido', golpes: 2, arde: 0.15, etiquetas: ['madera'] },
   tabla: { hereda: 'ramas', golpes: 4, arde: 0.08 },
@@ -121,11 +123,12 @@ export function componer(datos: Record<string, DatosBloque>): Bloque[] {
     const entre = (campo: string, v: number | undefined, max: number) => {
       if (v !== undefined && !(v >= 0 && v <= max)) throw new Error(`${id}.${campo}: ${v} no está entre 0 y ${max}`);
     };
-    entre('luz', d.luz, 20); entre('apoyo', d.apoyo, 16); entre('arde', d.arde, 0.3); entre('calor', d.calor, 1200); entre('corre', d.corre?.nivel, 16);
+    entre('luz', d.luz, 20); entre('apoyo', d.apoyo, 16); entre('arde', d.arde, 0.3); entre('calor', d.calor, 1200); entre('quema', d.quema, 100); entre('sed', d.sed, 100); entre('corre', d.corre?.nivel, 16);
     for (const campo of ['suelta', 'mojado', 'quemado', 'helado', 'fundido', 'brota'] as const)
       if (d[campo] && !Object.hasOwn(datos, d[campo])) throw new Error(`${id}.${campo}: no existe la ficha «${d[campo]}»`);
     const suelta = golpes === null ? null : d.suelta === undefined ? id : d.suelta;
-    return { id, estado: Estado[d.estado], aspecto: d.aspecto ?? id, golpes, suelta, luz: d.luz ?? 0, etiquetas: d.etiquetas ?? [] };
+    return { id, estado: Estado[d.estado], aspecto: d.aspecto ?? id, golpes, suelta, luz: d.luz ?? 0, etiquetas: d.etiquetas ?? [],
+      ...(d.quema ? { quema: d.quema } : {}), ...(d.sed ? { sed: d.sed } : {}) };
   });
 }
 
