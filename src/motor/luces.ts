@@ -1,5 +1,6 @@
 // Los bloques que alumbran. Solo unos pocos a la vez, los más cercanos: cada luz cuesta en todos los puntos de la pantalla.
 import { Group, PointLight } from 'three';
+import type { Punto } from '../comun/puerta.ts';
 
 /** Un grupo de bloques que alumbran, en metros. */
 export interface Foco { clave: string; x: number; y: number; z: number; radio: number }
@@ -9,7 +10,12 @@ const FUERZA = 3.5;
 const CADA = 0.25; // s entre una elección y otra
 const CAMBIO = 0.4; // s en encenderse o apagarse, para que no salten
 
-export interface Luces { objeto: Group; actualizar(segundos: number): void }
+export interface Luces {
+  objeto: Group;
+  /** De 0 a 1: lo cerca que está el fuego o la lava que más alumbra. */
+  readonly cercania: number;
+  actualizar(segundos: number, p?: Punto): void;
+}
 
 /** cercanos: hasta `n` focos, del que más alumbra al jugador al que menos. */
 export function crearLuces(n: number, cercanos: (n: number) => Foco[]): Luces {
@@ -19,11 +25,16 @@ export function crearLuces(n: number, cercanos: (n: number) => Foco[]): Luces {
     objeto.add(luz);
     return { luz, clave: null, fuerza: 0 };
   });
-  let elegidos: Foco[] = [], falta = 0;
+  let elegidos: Foco[] = [], falta = 0, cercania = 0;
   return {
     objeto,
-    actualizar(segundos) {
-      if ((falta -= segundos) <= 0) { falta = CADA; elegidos = cercanos(n); }
+    get cercania() { return cercania; },
+    actualizar(segundos, p) {
+      if ((falta -= segundos) <= 0) {
+        falta = CADA;
+        elegidos = cercanos(n);
+        cercania = p ? Math.max(0, ...elegidos.map((f) => 1 - Math.hypot(f.x - p.x, f.y - p.y, f.z - p.z) / f.radio)) : 0;
+      }
       const quieren = new Map(elegidos.map((f) => [f.clave, f]));
       for (const h of huecos) if (h.clave !== null && quieren.has(h.clave)) {
         const f = quieren.get(h.clave)!;

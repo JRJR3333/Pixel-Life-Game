@@ -66,6 +66,7 @@ const PARTE_DE_IMAGEN = 0.15; // y como mucho, de lo que tarda una imagen: si va
 const POR_OBRERO = 4; // encargos a la vez, para que ninguno espere parado
 const RADIO_HONDO = 3; // columnas alrededor del jugador que se cargan también bajo tierra
 const ANTES = 16; // metros más allá de lo que se ve en los que ya se va cargando
+const SOBRE_LUZ = 0.6; // metros por encima del bloque: a su altura, la luz pasaría rozando el suelo
 const LEJOS_LUZ = 48; // metros a los que un bloque que alumbra deja de contar
 const VECINOS = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 const DESPUES = 32; // metros más allá de lo que se ve en los que aún se conserva, por si se vuelve atrás
@@ -257,7 +258,7 @@ export function crearTerreno(semilla: string, ajustes: Ajustes, cambios: Cambios
     for (const t of trozos.values()) for (const [zy, { luces }] of t.partes) for (let i = 0; i < luces.length; i += 4) {
       const f = {
         clave: `${t.clave},${zy},${luces[i] >> 2},${luces[i + 1] >> 2},${luces[i + 2] >> 2}`, radio: luces[i + 3],
-        x: copiaCercana((t.tx * ZONA + luces[i]) * CUBO, x * CUBO, lado), y: luces[i + 1] * CUBO,
+        x: copiaCercana((t.tx * ZONA + luces[i]) * CUBO, x * CUBO, lado), y: luces[i + 1] * CUBO + SOBRE_LUZ,
         z: copiaCercana((t.tz * ZONA + luces[i + 2]) * CUBO, z * CUBO, lado),
       };
       const lejos = Math.hypot(f.x - x * CUBO, f.y - y * CUBO, f.z - z * CUBO);
