@@ -21,6 +21,8 @@ import { crearVivo, type Fabricas } from './vivo.ts';
 
 /** Lo pone construir.mjs: falso en lo publicado mientras Juan no apruebe la versión 0.1. */
 declare const CON_VIDA: boolean;
+/** Ajustes de desarrollador: en la versión privada, salvo con CON_TRUCOS=0. */
+declare const CON_TRUCOS: boolean;
 const FABRICAS: Fabricas = { materia: crearMateria, vida: crearVida, historia: crearHistoria };
 const GUARDAR_CADA = 5; // s
 
@@ -68,7 +70,7 @@ function arrancar(cambios: Cambios, partida: Partida) {
   const sucesos = crearSucesos();
   const vivo = CON_VIDA ? crearVivo({
     semilla: SEMILLA, sucesos, estadoEn: terreno.estadoEn, cubos: terreno.cubos, jugador: pies, sueloEn: terreno.sueloEn,
-  }, FABRICAS, partida.guardadas) : null;
+  }, FABRICAS, partida.guardadas, CON_TRUCOS) : null;
   const luces = vivo && crearLuces(ajustes.luces, terreno.focos);
   const sentidos = vivo && crearSentidos(arte, vivo.entorno, BLOQUES, MUNDO.mar * CUBO);
   const mira = new Vector3();
