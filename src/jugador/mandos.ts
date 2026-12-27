@@ -22,5 +22,19 @@ export class Mandos {
   }
 }
 
+/** Reconoce dos toques seguidos. */
+export class DobleToque {
+  private ultimo = -Infinity;
+  private readonly plazo: number;
+  constructor(plazo: number) { this.plazo = plazo; }
+
+  /** Apunta un toque y dice si es el segundo de dos seguidos. */
+  toque(milisegundos: number): boolean {
+    const doble = milisegundos - this.ultimo < this.plazo * 1000;
+    this.ultimo = milisegundos;
+    return doble;
+  }
+}
+
 /** Avisos que un control manda al juego. */
 export interface Avisos { vista(): void; pausa(): void; usado(tactil: boolean): void }

@@ -7,7 +7,7 @@ export const FICHA_JUGADOR = {
   ancho: e(0.46, 0.3, 0.7, 'm'), // algo menos de 2 cubos, para entrar en huecos de 2
   alto: e(7, 6, 8, 'cubos'),
   altoAgachado: e(5, 3, 6, 'cubos'),
-  salto: e(4, 1, 8, 'cubos'),
+  salto: e(3, 1, 8, 'cubos'),
   escalon: e(1, 0, 2, 'cubos'),
   andar: e(4, 1, 10, 'm/s'),
   correr: e(6, 1, 10, 'm/s'),
@@ -57,10 +57,11 @@ export const TECLAS: Record<Tecla, string[]> = {
 
 /** Tacto de los controles. */
 export const FICHA_CONTROLES = {
-  dobleToque: e(0.3, 0.1, 0.6, 's'),
+  dobleToque: e(0.3, 0.1, 0.6, 's'), // entre las dos pulsaciones, en teclado
+  dobleToqueDedo: e(0.4, 0.1, 0.8, 's'), // el pulgar es más lento que una tecla
+  correrDesde: e(0.5, 0.1, 1, 'parte del radio, hacia delante'),
   raton: e(0.0022, 0.0005, 0.01, 'rad/punto'),
   dedo: e(0.0055, 0.001, 0.02, 'rad/punto'),
   radioJoystick: e(52, 30, 90, 'puntos'),
   zonaMuerta: e(0.15, 0, 0.5, 'parte del radio'),
-  bordeCorrer: e(0.95, 0.6, 1, 'parte del radio'),
 };

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CUBO, Estado, type EstadoEn } from '../comun/puerta.ts';
 import { Cuerpo, PASO, type Intencion } from './cuerpo.ts';
+import { DobleToque } from './mandos.ts';
 import { FICHA_CAMARA, FICHA_CONTROLES, FICHA_JUGADOR, leerFicha, TECLAS } from './fichas.ts';
 
 const nada: Intencion = { adelante: 0, lado: 0, correr: false, saltar: false, agachar: false };
@@ -9,8 +10,8 @@ const adelante = { ...nada, adelante: 1 };
 // Suelo en y < 0. Con giro 0 se anda hacia -Z: el obstáculo empieza en el cubo z = -8.
 const suelo: EstadoEn = (_x, y) => (y < 0 ? Estado.solido : Estado.aire);
 const bloque = (alto: number): EstadoEn => (_x, y, z) => (y < 0 || (z < -8 && y < alto) ? Estado.solido : Estado.aire);
-const andar = (c: Cuerpo, q: Intencion, s: number, giro = 0, auto = false) => {
-  for (let i = 0; i < Math.round(s / PASO); i++) c.avanzar(q, giro, auto);
+const andar = (c: Cuerpo, q: Intencion, s: number, giro = 0) => {
+  for (let i = 0; i < Math.round(s / PASO); i++) c.avanzar(q, giro);
 };
 const nuevo = (m: EstadoEn, y = 0) => { const c = new Cuerpo(m, { x: 0.1, y, z: 0.1 }); andar(c, nada, 0.1); return c; };
 
@@ -47,40 +48,48 @@ test('sube y baja una escalera sin despegarse del suelo', () => {
   const altura = (z: number) => Math.max(0, Math.min(Math.floor((-z - 6) / 2), Math.floor((34 + z) / 2), 6));
   const c = nuevo((_x, y, z) => (y < altura(z) ? Estado.solido : Estado.aire));
   let arriba = 0;
-  for (let i = 0; i < 200; i++) { c.avanzar(adelante, 0, false); assert.ok(c.enSuelo, `en el aire en el paso ${i}`); arriba = Math.max(arriba, c.pos.y); }
+  for (let i = 0; i < 200; i++) { c.avanzar(adelante, 0); assert.ok(c.enSuelo, `en el aire en el paso ${i}`); arriba = Math.max(arriba, c.pos.y); }
   assert.ok(Math.abs(arriba - 6 * CUBO) < 1e-3 && Math.abs(c.pos.y) < 1e-3);
 });
 
-test('saltando sube 4 cubos y no 5, ni combinando salto y escalón', () => {
+test('saltando sube 3 cubos y no 4, ni combinando salto y escalón', () => {
   const q = { ...adelante, saltar: true };
-  const c4 = nuevo(bloque(4)); andar(c4, q, 3);
-  assert.ok(c4.pos.z < -3);
-  const c5 = nuevo(bloque(5)); andar(c5, { ...q, correr: true }, 5);
-  assert.ok(c5.pos.z > -2);
+  const c3 = nuevo(bloque(3)); andar(c3, q, 3);
+  assert.ok(c3.pos.z < -3);
+  for (const correr of [false, true]) {
+    const c4 = nuevo(bloque(4)); andar(c4, { ...q, correr }, 5);
+    assert.ok(c4.pos.z > -2);
+  }
 });
 
-test('el salto sube 4 cubos justos, parado, andando y corriendo', () => {
+test('el salto sube 3 cubos justos, parado, andando y corriendo', () => {
   for (const q of [nada, adelante, { ...adelante, correr: true }]) {
     const c = nuevo(suelo); andar(c, q, 1);
     let alto = 0;
-    c.avanzar({ ...q, saltar: true }, 0, false);
-    while (!c.enSuelo) { alto = Math.max(alto, c.pos.y); c.avanzar(q, 0, false); }
-    assert.ok(alto >= 4 * CUBO && alto < 4.1 * CUBO, `${alto / CUBO} cubos`);
+    c.avanzar({ ...q, saltar: true }, 0);
+    while (!c.enSuelo) { alto = Math.max(alto, c.pos.y); c.avanzar(q, 0); }
+    assert.ok(alto >= 3 * CUBO && alto < 3.1 * CUBO, `${alto / CUBO} cubos`);
   }
 });
 
-test('sube el bloque de 4 desde cualquier distancia, a mano o con salto automático', () => {
-  for (let k = 0; k < 100; k++) for (const auto of [false, true]) for (const correr of [false, true]) {
-    const c = new Cuerpo(bloque(4), { x: 0.1, y: 0, z: 1 + k * 0.013 });
-    andar(c, { ...adelante, correr, saltar: !auto }, 4, 0, auto);
-    assert.ok(c.pos.z < -3, `salida ${k}, auto ${auto}, correr ${correr}`);
+test('sube el bloque de 3 saltando desde cualquier distancia', () => {
+  for (let k = 0; k < 100; k++) for (const correr of [false, true]) {
+    const c = new Cuerpo(bloque(3), { x: 0.1, y: 0, z: 1 + k * 0.013 });
+    andar(c, { ...adelante, correr, saltar: true }, 4);
+    assert.ok(c.pos.z < -3, `salida ${k}, correr ${correr}`);
   }
 });
 
-test('el salto automático sube de 2 a 4 cubos y no salta contra un muro', () => {
-  for (const n of [2, 3, 4]) { const c = nuevo(bloque(n)); andar(c, adelante, 3, 0, true); assert.ok(c.pos.z < -3, `${n} cubos`); }
-  const c = nuevo(bloque(5));
-  for (let i = 0; i < 180; i++) { c.avanzar(adelante, 0, true); assert.ok(c.enSuelo); }
+test('sin pulsar saltar no salta solo contra bloques de 2 a 5', () => {
+  for (const n of [2, 3, 4, 5]) for (const correr of [false, true]) {
+    const c = nuevo(bloque(n));
+    for (let i = 0; i < 180; i++) { c.avanzar({ ...adelante, correr }, 0); assert.ok(c.enSuelo && c.pos.y < 1e-3, `${n} cubos`); }
+  }
+});
+
+test('doble toque: solo cuentan dos seguidos', () => {
+  const d = new DobleToque(0.4);
+  assert.deepEqual([1000, 1300, 2000, 2399].map((t) => d.toque(t)), [false, true, false, true]);
 });
 
 test('en un túnel de 5 cubos solo entra agachado y dentro no se levanta', () => {
@@ -113,6 +122,6 @@ test('en un terreno al azar nunca acaba dentro de un cubo', () => {
   for (let n = 0; n < 1500; n++) {
     const q = { adelante: azar() * 2 - 1, lado: azar() * 2 - 1, correr: azar() < 0.5, saltar: azar() < 0.4, agachar: azar() < 0.3 };
     const giro = azar() * 6.3;
-    for (let i = 0; i < 20; i++) { c.avanzar(q, giro, n % 2 === 0); assert.ok(c.cabe(c.pos.x, c.pos.y, c.pos.z), `dentro en ${n}`); }
+    for (let i = 0; i < 20; i++) { c.avanzar(q, giro); assert.ok(c.cabe(c.pos.x, c.pos.y, c.pos.z), `dentro en ${n}`); }
   }
 });
