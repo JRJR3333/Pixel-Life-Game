@@ -1,9 +1,14 @@
 // Materiales del terreno: una sola colección de texturas para todos los bloques.
 import {
-  DataArrayTexture, LinearMipmapLinearFilter, MeshLambertMaterial, NearestFilter, RepeatWrapping, RGBAFormat, SRGBColorSpace,
+  DataArrayTexture, ShaderChunk, LinearMipmapLinearFilter, MeshLambertMaterial, NearestFilter, RepeatWrapping, RGBAFormat, SRGBColorSpace,
 } from 'three';
 
 const PUNTOS = 32;
+
+/** El sol y el cielo no llegan igual bajo tierra; lo que alumbra allí, sí. */
+const SOL = 'getDirectionalLightInfo( directionalLight, directLight );';
+const LUCES_CERCA = ShaderChunk.lights_fragment_begin.replace(SOL, `${SOL}\ndirectLight.color *= LUZ[int(vDato.y + 0.5)];`);
+if (LUCES_CERCA === ShaderChunk.lights_fragment_begin) throw new Error('Three.js ha cambiado cómo calcula la luz del sol');
 
 export function crearTextura(pintadas: Uint8Array, capas: number): DataArrayTexture {
   if (pintadas.length !== PUNTOS * PUNTOS * 4 * capas) throw new Error('Las texturas no miden lo que dicen sus capas');
@@ -45,8 +50,9 @@ uniform highp sampler2DArray capas;
 varying vec2 vTex;
 flat varying vec3 vDato;
 const float LUZ[5] = float[5](0.12, 0.28, 0.6, 1.0, 1.0);`)
-      .replace('#include <map_fragment>', `diffuseColor.rgb *= texture(capas, vec3(vTex, vDato.x)).rgb * LUZ[int(vDato.y + 0.5)];
+      .replace('#include <map_fragment>', `diffuseColor.rgb *= texture(capas, vec3(vTex, vDato.x)).rgb;
 ${agua ? 'diffuseColor.a = vDato.z;' : ''}`)
+      .replace('#include <lights_fragment_begin>', `${LUCES_CERCA}\nirradiance *= LUZ[int(vDato.y + 0.5)];`)
       .replace('#include <emissivemap_fragment>', 'if (vDato.y > 3.5) totalEmissiveRadiance += diffuseColor.rgb;');
   };
   return m;

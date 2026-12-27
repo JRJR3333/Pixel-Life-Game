@@ -7,7 +7,11 @@ const comun = { bundle: true, minify: true, target: 'es2022', write: false, logL
 const obrero = await build({ ...comun, entryPoints: ['src/motor/obrero.ts'], format: 'iife' });
 const { outputFiles } = await build({
   ...comun, entryPoints: ['src/motor/arranque.ts'], format: 'esm',
-  define: { CODIGO_OBRERO: JSON.stringify(obrero.outputFiles[0].text) },
+  define: {
+    CODIGO_OBRERO: JSON.stringify(obrero.outputFiles[0].text),
+    // Con CON_VIDA=1 sale la versión privada: lo que aún no ha aprobado Juan no se enciende en lo publicado.
+    CON_VIDA: String(process.env.CON_VIDA === '1'),
+  },
 });
 const codigo = outputFiles[0].text.replaceAll('</script', '<\\/script');
 const pagina = await readFile('src/motor/index.html', 'utf8');

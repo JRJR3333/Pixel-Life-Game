@@ -48,6 +48,9 @@ export interface Bloque {
   suelta?: string | null;
   /** Metros que alumbra. */
   luz?: number;
+  /** Puntos de vida por segundo que quita al tocarlo, y puntos de sed que calma al beberlo. */
+  quema?: number;
+  sed?: number;
   /** Para que las reglas y las herramientas no miren nombres: `madera`, `piedra`, `calienta`, `cae`. */
   etiquetas?: readonly string[];
 }

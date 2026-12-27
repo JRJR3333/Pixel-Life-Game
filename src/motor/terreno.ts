@@ -4,14 +4,16 @@ import {
   BufferAttribute, BufferGeometry, Group, Mesh, Sphere, Vector3, type DataArrayTexture, type MeshLambertMaterial,
 } from 'three';
 import { CAPAS, pintarCapas } from '../arte/puerta.ts';
-import { CUBO, MUNDO, type Cubos, type Datos, type EstadoEn, type Punto } from '../comun/puerta.ts';
+import { copiaCercana, CUBO, Estado, MUNDO, type Celda, type Datos, type EstadoEn, type Punto, type TodosLosCubos } from '../comun/puerta.ts';
 import { BLOQUES, crearGenerador } from '../mundo/puerta.ts';
 import { Almacen } from './almacen.ts';
 import { alturaVale, type Cambios } from './cambios.ts';
 import type { Ajustes } from './ajustes.ts';
 import { CARAS_TAPA, ZONA, type Caras, type Relieve } from './mallar.ts';
+import type { Foco } from './luces.ts';
 import { crearMaterial, crearTextura } from './material.ts';
 import type { AlObrero, DelObrero, EncargoMapa, Entrega } from './obrero.ts';
+import { crearSuelo } from './suelo.ts';
 
 /** El programa del hilo aparte, metido como texto al construir. */
 declare const CODIGO_OBRERO: string;
@@ -26,13 +28,19 @@ interface Trozo {
   pedido: boolean;
   visto: number;
 }
-interface Parte { mallas: Mesh[]; version: number }
+interface Parte { mallas: Mesh[]; version: number; luces: Float32Array }
 const TODO = -1;
 /** Lo que hay que rehacer por un cambio. Se enseña todo a la vez, para que no se vea una rendija entre trozos. */
 interface Lote { faltan: number; hechas: { e: Entrega; p: Pedido }[]; desde: number }
 interface Pedido { t: Trozo; zy?: number; version: number; lote?: Lote }
 export interface Terreno {
-  cubos: Cubos;
+  cubos: TodosLosCubos;
+  /** Se llama con cada cubo cargado que cambia. */
+  alCambiar: (c: Celda, antes: number, ahora: number) => void;
+  /** Primer cubo libre sobre el suelo, en todo el mundo. */
+  sueloEn(x: number, z: number): number;
+  /** Lo que más alumbra al jugador, hasta `n`. */
+  focos(n: number): Foco[];
   objeto: Group;
   textura: DataArrayTexture;
   estadoEn: EstadoEn;
@@ -58,6 +66,8 @@ const PARTE_DE_IMAGEN = 0.15; // y como mucho, de lo que tarda una imagen: si va
 const POR_OBRERO = 4; // encargos a la vez, para que ninguno espere parado
 const RADIO_HONDO = 3; // columnas alrededor del jugador que se cargan también bajo tierra
 const ANTES = 16; // metros más allá de lo que se ve en los que ya se va cargando
+const LEJOS_LUZ = 48; // metros a los que un bloque que alumbra deja de contar
+const VECINOS = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 const DESPUES = 32; // metros más allá de lo que se ve en los que aún se conserva, por si se vuelve atrás
 
 export function crearTerreno(semilla: string, ajustes: Ajustes, cambios: Cambios): Terreno {
@@ -65,7 +75,7 @@ export function crearTerreno(semilla: string, ajustes: Ajustes, cambios: Cambios
   const textura = crearTextura(pintarCapas(), CAPAS);
   const material = crearMaterial(textura, false), materialAgua = crearMaterial(textura, true);
   const almacen = new Almacen(BLOQUES);
-  const pies = crearGenerador(semilla).nacimiento();
+  const generador = crearGenerador(semilla), pies = generador.nacimiento();
   const nacimiento = { x: (pies.x + 0.5) * CUBO, y: pies.y * CUBO, z: (pies.z + 0.5) * CUBO };
 
   // Todas las caras son cuadrados: comparten una única lista de esquinas.
@@ -190,7 +200,7 @@ export function crearTerreno(semilla: string, ajustes: Ajustes, cambios: Cambios
     const mallas: Mesh[] = [];
     if (e.opaca) mallas.push(montar(t.mallas, e.opaca, material, cual === TODO));
     if (e.agua) mallas.push(montar(t.mallas, e.agua, materialAgua));
-    t.partes.set(cual, { mallas, version });
+    t.partes.set(cual, { mallas, version, luces: e.luces });
     if (cual === TODO) t.desde = e.zonas[0].zy;
     // Con algo hondo ya cargado, sobra la tapa.
     if (cual === TODO ? t.partes.size > 1 : t.partes.size === 2 && !antes) {
@@ -208,23 +218,58 @@ export function crearTerreno(semilla: string, ajustes: Ajustes, cambios: Cambios
   }
 
   // --- Cambiar cubos ---
+  const vale = (bloque: number) => { if (!BLOQUES[bloque]) throw new Error(`No existe el bloque número ${bloque}`); };
   function poner(x: number, y: number, z: number, bloque: number): boolean {
     const habia = almacen.bloqueEn(x, y, z);
     if (!alturaVale(y) || habia < 0 || habia === bloque) return false;
-    if (!BLOQUES[bloque]) throw new Error(`No existe el bloque número ${bloque}`);
-    cambios.poner(x, y, z, bloque);
-    almacen.poner(x, y, z, bloque);
-    // El trozo del cubo y los que lo tocan: en ellos pueden asomar caras nuevas.
-    const rehacer = new Map<string, { t: Trozo; zy?: number }>();
-    for (const [dx, dy, dz] of [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
-      const t = trozos.get(Almacen.clave((x + dx) >> 5, (z + dz) >> 5)), alto = (y + dy) >> 5;
-      if (!t?.pedido) continue;
-      if (!t.mallas || alto >= t.desde) rehacer.set(`${t.clave}`, { t });
-      else if (t.partes.has(alto) || pidiendoZona.has(claveZona(t, alto))) rehacer.set(claveZona(t, alto), { t, zy: alto });
+    vale(bloque);
+    aplicar([{ x, y, z, bloque }]);
+    return true;
+  }
+  function aplicar(lista: readonly (Celda & { bloque: number })[]): void {
+    const rehacer = new Map<string, { t: Trozo; zy?: number }>(), avisos: [Celda, number, number][] = [];
+    for (const { x, y, z, bloque } of lista) {
+      const habia = almacen.bloqueEn(x, y, z);
+      if (!alturaVale(y) || habia === bloque) continue;
+      vale(bloque);
+      cambios.poner(x, y, z, bloque);
+      if (habia >= 0) {
+        almacen.poner(x, y, z, bloque);
+        avisos.push([{ x: x & (MUNDO.lado - 1), y, z: z & (MUNDO.lado - 1) }, habia, bloque]);
+      }
+      // El trozo del cubo y los que lo tocan: en ellos pueden asomar caras nuevas.
+      for (const [dx, dy, dz] of VECINOS) {
+        const t = trozos.get(Almacen.clave((x + dx) >> 5, (z + dz) >> 5)), alto = (y + dy) >> 5;
+        if (!t?.pedido) continue;
+        if (!t.mallas || alto >= t.desde) rehacer.set(`${t.clave}`, { t });
+        else if (t.partes.has(alto) || pidiendoZona.has(claveZona(t, alto))) rehacer.set(claveZona(t, alto), { t, zy: alto });
+      }
     }
     const lote: Lote = { faltan: rehacer.size, hechas: [], desde: performance.now() };
     for (const { t, zy } of rehacer.values()) encargar(t, zy, lote);
-    return true;
+    // Al final, con todo puesto: quien escucha puede cambiar más cubos.
+    for (const a of avisos) terreno.alCambiar(...a);
+  }
+
+  // --- Luces ---
+  function focos(n: number): Foco[] {
+    const r: { f: Foco; orden: number }[] = [], lado = MUNDO.lado * CUBO;
+    for (const t of trozos.values()) for (const [zy, { luces }] of t.partes) for (let i = 0; i < luces.length; i += 4) {
+      const f = {
+        clave: `${t.clave},${zy},${luces[i] >> 2},${luces[i + 1] >> 2},${luces[i + 2] >> 2}`, radio: luces[i + 3],
+        x: copiaCercana((t.tx * ZONA + luces[i]) * CUBO, x * CUBO, lado), y: luces[i + 1] * CUBO,
+        z: copiaCercana((t.tz * ZONA + luces[i + 2]) * CUBO, z * CUBO, lado),
+      };
+      const lejos = Math.hypot(f.x - x * CUBO, f.y - y * CUBO, f.z - z * CUBO);
+      if (lejos < LEJOS_LUZ) r.push({ f, orden: lejos - f.radio });
+    }
+    // Las que se tocan alumbran casi lo mismo: se reparten, para que un lago de lava no se las quede todas.
+    const elegidos: Foco[] = [];
+    for (const { f } of r.sort((a, b) => a.orden - b.orden)) {
+      if (elegidos.length === n) break;
+      if (elegidos.every((e) => Math.hypot(e.x - f.x, e.y - f.y, e.z - f.z) > 2)) elegidos.push(f);
+    }
+    return elegidos;
   }
 
   // --- Qué se ve ---
@@ -282,8 +327,12 @@ export function crearTerreno(semilla: string, ajustes: Ajustes, cambios: Cambios
     repartir();
   }
 
-  return {
-    cubos: { bloqueEn: (x, y, z) => almacen.bloqueEn(x, y, z), poner },
+  const bloqueEn = (x: number, y: number, z: number) => almacen.bloqueEn(x, y, z);
+  const terreno: Terreno = {
+    cubos: { bloqueEn, poner, ponerVarios: aplicar },
+    alCambiar() {},
+    sueloEn: crearSuelo(generador, bloqueEn, (x, y, z) => cambios.en(x, y, z), BLOQUES.map((b) => b.estado === Estado.solido)),
+    focos,
     objeto, textura, estadoEn: almacen.estadoEn, nacimiento,
     get preparado() { return preparado; },
     get despejado() { return despejado; },
@@ -316,5 +365,5 @@ export function crearTerreno(semilla: string, ajustes: Ajustes, cambios: Cambios
       'Generar un trozo': `${msTrozo.toFixed(0)} ms`,
       'Cambiar un cubo': `${msCambio.toFixed(0)} ms`,
     }),
-  };
+  };  return terreno;
 }

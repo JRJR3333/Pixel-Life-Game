@@ -31,6 +31,10 @@ export class Cambios {
     this.tocadas.clear();
     return r;
   }
+  /** Lo que se ha dejado en ese cubo, o undefined si sigue como en la semilla. */
+  en(x: number, y: number, z: number): number | undefined {
+    return this.deZona(Almacen.clave(x >> 5, z >> 5), y >> 5)?.get((x & 31) + 32 * ((z & 31) + 32 * (y & 31)));
+  }
   deZona(clave: number, zy: number): CambiosZona | undefined { return this.columnas.get(clave)?.get(zy); }
 
   /**

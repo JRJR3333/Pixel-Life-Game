@@ -14,14 +14,16 @@ export interface Ajustes {
   vista: number;
   /** Hasta dónde puede acortarse sola si el aparato no llega. */
   vistaMinima: number;
+  /** Bloques que alumbran a la vez. */
+  luces: number;
   /** Hilos que generan terreno. */
   obreros: number;
   /** Segundos como mucho que avanza el juego en una imagen. */
   pasoMaximo: number;
 }
 
-const ORDENADOR: Ajustes = { nitidezMaxima: 2, nitidezMinima: 1, sombras: 2048, niebla: [130, 186], vista: 192, vistaMinima: 96, obreros: 3, pasoMaximo: 0.1 };
-const MOVIL: Ajustes = { ...ORDENADOR, nitidezMaxima: 1.5, sombras: 1024, niebla: [84, 124], vista: 128, vistaMinima: 64, obreros: 2 };
+const ORDENADOR: Ajustes = { nitidezMaxima: 2, nitidezMinima: 1, sombras: 2048, niebla: [130, 186], vista: 192, vistaMinima: 96, luces: 8, obreros: 3, pasoMaximo: 0.1 };
+const MOVIL: Ajustes = { ...ORDENADOR, nitidezMaxima: 1.5, sombras: 1024, niebla: [84, 124], vista: 128, vistaMinima: 64, luces: 4, obreros: 2 };
 
 export const elegirAjustes = (tactil: boolean): Ajustes => (tactil ? MOVIL : ORDENADOR);
 
