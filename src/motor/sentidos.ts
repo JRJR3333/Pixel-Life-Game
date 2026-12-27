@@ -9,7 +9,7 @@ type Animo = MapaSucesos['voz']['animo'];
 /** La parte de la puerta de Arte que hace falta. */
 export interface ArteVivo {
   luzDe(hora: number, nubes: number): Luz;
-  crearCielo(): { objeto: Object3D; actualizar(camara: Punto, hora: number, nubes: number, hondura: number, segundos: number): void };
+  crearCielo(): { objeto: Object3D; actualizar(camara: Punto, hora: number, nubes: number, hondura: number, tiempo: number): void };
   crearFiguras(tope: number): { objeto: Object3D; pintar(vistas: Iterable<Vista>): void };
   crearParticulas(tope: number): {
     objeto: Object3D;
@@ -96,7 +96,7 @@ export function crearSentidos(arte: ArteVivo, entorno: Entorno, bloques: readonl
       }
       lluvia = entorno.materia?.clima.lluvia ?? 0;
       figuras.pintar(m.vistas);
-      cielo.actualizar(m.camara, reloj.hora, lluvia, m.hondura, segundos);
+      cielo.actualizar(m.camara, reloj.hora, lluvia, m.hondura, reloj.segundos);
       const quieto = m.jugando ? segundos : 0;
       particulas.clima(lluvia > 0.02 && m.hondura < 0.5 ? (nieva ? 'nieve' : 'lluvia') : 'nada', lluvia, techo);
       particulas.avanzar(quieto, jugador);

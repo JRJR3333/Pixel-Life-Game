@@ -2,6 +2,7 @@
 import { Color, DirectionalLight, Fog, HemisphereLight, Scene, Vector3 } from 'three';
 import type { Punto } from '../comun/puerta.ts';
 import type { Ajustes } from './ajustes.ts';
+import { nieblaAlta, nieblaBaja } from './material.ts';
 
 const HONDO = new Color(0x07080b);
 /** Niebla bajo tierra, en metros: tapa lo que allí no se carga. */
@@ -19,8 +20,8 @@ export interface Luz {
   cielo: number; suelo: number; ambiente: number;
   /** El sol o la luna: color, fuerza y dirección hacia ellos. */
   luz: number; fuerza: number; hacia: Punto;
-  /** Del fondo y de la niebla. */
-  fondo: number;
+  /** Del horizonte y de la niebla, y de lo más alto del cielo. Sin `cenit`, todo del primero. */
+  fondo: number; cenit?: number;
 }
 export const MEDIODIA: Luz = { cielo: 0xe4f2ff, suelo: 0x9a8f7c, ambiente: 1.7, luz: 0xfff1d6, fuerza: 2.2, hacia: { x: 14, y: 36, z: 20 }, fondo: 0xa9d3ee };
 /** El sol se mueve a saltos de esto (seno del ángulo): si cambiara en cada imagen, el borde de las sombras temblaría. */
@@ -74,6 +75,8 @@ export function crearEscena(ajustes: Ajustes): Escena {
       }
       fondo.lerpColors(cielo.setHex(luz.fondo), HONDO, hondura);
       niebla.color.copy(fondo);
+      nieblaBaja.value.copy(fondo);
+      nieblaAlta.value.lerpColors(cielo.setHex(luz.cenit ?? luz.fondo), HONDO, hondura);
       // Si algo tarda en cargar, la niebla se acerca y lo tapa: nada aparece de golpe.
       const cerca = Math.min(1, Math.max(20, despejado - MARGEN) / ajustes.niebla[1]);
       niebla.near = ajustes.niebla[0] * cerca + (NIEBLA_HONDA[0] - ajustes.niebla[0] * cerca) * hondura;

@@ -1,6 +1,8 @@
 // Arranque y bucle. Une las áreas: es el único sitio que las conoce a todas.
-import { PCFShadowMap, WebGLRenderer } from 'three';
-import { crearSucesos, CUBO, Estado, type Punto } from '../comun/puerta.ts';
+import { PCFShadowMap, Vector3, WebGLRenderer } from 'three';
+import * as arte from '../arte/puerta.ts';
+import { crearSucesos, CUBO, Estado, MUNDO, type Punto } from '../comun/puerta.ts';
+import { crearHistoria } from '../historia/puerta.ts';
 import { crearJugador, type Jugador } from '../jugador/puerta.ts';
 import { crearAlcance } from './alcance.ts';
 import { elegirAjustes, LADO_MUNDO } from './ajustes.ts';
@@ -12,13 +14,14 @@ import { abrirGuardado } from './guardado.ts';
 import { crearLuces } from './luces.ts';
 import { crearMedidas } from './medidas.ts';
 import { abrirPartida, partidaSinGuardar, type Partida } from './partida.ts';
+import { crearSentidos } from './sentidos.ts';
 import { crearTerreno, type Terreno } from './terreno.ts';
 import { crearVivo, type Fabricas } from './vivo.ts';
 
 /** Lo pone construir.mjs: falso en lo publicado mientras Juan no apruebe la versión 0.1. */
 declare const CON_VIDA: boolean;
 /** Las partes vivas de cada área, según van llegando. */
-const FABRICAS: Fabricas = {};
+const FABRICAS: Fabricas = { historia: crearHistoria };
 const GUARDAR_CADA = 5; // s
 
 /** Provisional: cada partida tendrá la suya cuando se pueda guardar. */
@@ -67,9 +70,11 @@ function arrancar(cambios: Cambios, partida: Partida) {
     semilla: SEMILLA, sucesos, estadoEn: terreno.estadoEn, cubos: terreno.cubos, jugador: pies, sueloEn: terreno.sueloEn,
   }, FABRICAS, partida.guardadas) : null;
   const luces = vivo && crearLuces(ajustes.luces, terreno.focos);
+  const sentidos = vivo && crearSentidos(arte, vivo.entorno, BLOQUES, MUNDO.mar * CUBO);
+  const mira = new Vector3();
   if (vivo) {
     terreno.alCambiar = (c, antes, ahora) => sucesos.emitir('cubo', { ...c, antes, ahora });
-    escena.add(luces!.objeto, ...vivo.objetos);
+    escena.add(luces!.objeto, ...vivo.objetos, ...sentidos!.objetos);
   }
   const guardar = () => { if (vivo && jugador) partida.guardar({ ...vivo.guardar(), pies: { ...pies } }); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) guardar(); });
@@ -137,13 +142,20 @@ function arrancar(cambios: Cambios, partida: Partida) {
         vivo.avanzar(segundos);
         if ((sinGuardar += segundos) > GUARDAR_CADA) { sinGuardar = 0; guardar(); }
       }
-      luces?.actualizar(segundos);
+      luces?.actualizar(segundos, pies);
       const b = performance.now();
       terreno.actualizar(jugador.posicion);
       const t = performance.now();
       hondura += (terreno.hondura(jugador.posicion) - hondura) * (1 - Math.exp(-ms / 400));
       despejado = Math.min(terreno.despejado, alcance.metros, despejado + ms * 0.02);
-      seguir(jugador.posicion, hondura, despejado);
+      if (vivo && sentidos) {
+        jugador.camara.getWorldDirection(mira);
+        sentidos.avanzar(segundos, {
+          camara: jugador.camara.position, giro: Math.atan2(-mira.x, -mira.z), hondura, jugando: jugador.jugando,
+          fuego: Math.min(1, luces!.cercania), vistas: vivo.entorno.vida?.vistas ?? [],
+        });
+      }
+      seguir(jugador.posicion, hondura, despejado, sentidos?.luz());
       dibujante.render(escena, jugador.camara);
       const c = performance.now();
       msJugador += (b - a - msJugador) * 0.05;
