@@ -25,13 +25,13 @@ export const FAMILIAS = {
 /** A qué suena cada bloque, por su aspecto. */
 const SUENA: Record<keyof typeof FAMILIAS, string[]> = {
   tierra: ['hierba', 'tierra', 'arcilla', 'barro', 'adobe'],
-  hojas: ['hojas', 'hojas_claras', 'hojas_pino', 'paja', 'ramas'],
+  hojas: ['hojas', 'hojas_claras', 'hojas_pino', 'paja', 'ramas', 'trigo', 'bayas'],
   arena: ['arena', 'grava', 'ceniza', 'brasas', 'fuego'],
   piedra: ['piedra', 'piedra_clara', 'piedra_oscura', 'roca_fondo', 'carbon', 'cobre', 'estano', 'hierro', 'piedra_tallada'],
   madera: ['tronco', 'tronco_pino', 'tabla', 'mesa', 'cesta'],
   agua: ['agua', 'lava', 'vapor', 'gas'],
   nieve: ['nieve'],
-  tela: ['piel', 'tela_a', 'tela_b'],
+  tela: ['piel', 'carne', 'tela_a', 'tela_b'],
   hielo: ['hielo'],
 };
 const deAspecto = new Map(Object.entries(SUENA).flatMap(([f, ids]) => ids.map((id) => [id, f as keyof typeof FAMILIAS] as const)));
