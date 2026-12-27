@@ -1,7 +1,8 @@
 // Fichas de aspecto de los bloques. Para cambiar un color o un dibujo basta con tocar esta lista.
 
 /** Cómo se reparten los tonos dentro de una textura. */
-export type Trazo = 'matas' | 'terrones' | 'ondas' | 'losas' | 'granos' | 'nevada' | 'grietas' | 'corteza' | 'anillos' | 'follaje' | 'agua' | 'brasas';
+export type Trazo = 'matas' | 'terrones' | 'ondas' | 'losas' | 'granos' | 'nevada' | 'grietas' | 'corteza' | 'anillos' | 'follaje' | 'agua' | 'brasas'
+  | 'tablas' | 'paja' | 'trenza' | 'ladrillo' | 'llamas' | 'hielo' | 'nube' | 'tela';
 
 export interface Dibujo {
   trazo: Trazo;
@@ -9,6 +10,8 @@ export interface Dibujo {
   tonos: number[];
   /** Hierba que cuelga por el lado de cada cubo y solo deja ver calvas de tierra: las laderas se ven verdes, no a rayas. */
   flecos?: number[];
+  /** Trozos de mineral metidos en la roca: sombra y brillo. */
+  vetas?: [number, number];
 }
 
 export interface FichaAspecto {
@@ -26,6 +29,7 @@ export interface FichaAspecto {
 
 const HIERBA = [0x3f6b62, 0x5f8a5a, 0x86a552, 0xb4bd5c];
 const TIERRA = [0x4d3040, 0x6d4146, 0x8b574d, 0xa8705a];
+const PIEDRA = [0x59577a, 0x706e8e, 0x8480a0, 0x9a95b0];
 
 export const DIBUJOS: Record<string, Dibujo> = {
   hierba: { trazo: 'matas', tonos: HIERBA },
@@ -51,6 +55,28 @@ export const DIBUJOS: Record<string, Dibujo> = {
   tronco_pino_corte: { trazo: 'anillos', tonos: [0x9a5c49, 0xc18a5f, 0xdba972, 0xeec78c] },
   agua: { trazo: 'agua', tonos: [0x26758b, 0x2b8295, 0x3a94a0, 0x62b3b3] },
   lava: { trazo: 'brasas', tonos: [0x7a1f3d, 0xd6433b, 0xf98a3c, 0xffdc73] },
+  hielo: { trazo: 'hielo', tonos: [0x7fa9d6, 0xa3cbe6, 0xbfe0ee, 0xf0fbff] },
+  vapor: { trazo: 'nube', tonos: [0xc9cfe2, 0xdde2ee, 0xeef1f7, 0xffffff] },
+  gas: { trazo: 'nube', tonos: [0x7f9a4e, 0xa0b860, 0xbccd78, 0xdde6a0] },
+  fuego: { trazo: 'llamas', tonos: [0xb92f3c, 0xec6a35, 0xfbb044, 0xfff0a0] },
+  brasas: { trazo: 'brasas', tonos: [0x3a2433, 0xb93a35, 0xf07a38, 0xffc65c] },
+  ceniza: { trazo: 'granos', tonos: [0x5d5866, 0x76707c, 0x938c94, 0xb5adb0] },
+  // Minerales: la misma piedra con trozos de color.
+  carbon: { trazo: 'grietas', tonos: PIEDRA, vetas: [0x1d1a2b, 0x3d3850] },
+  cobre: { trazo: 'grietas', tonos: PIEDRA, vetas: [0xb0603f, 0x62b59a] },
+  estano: { trazo: 'grietas', tonos: PIEDRA, vetas: [0xb9bccb, 0xeef0f5] },
+  hierro: { trazo: 'grietas', tonos: PIEDRA, vetas: [0x9c4a3a, 0xd98f62] },
+  arcilla: { trazo: 'nevada', tonos: [0x8f5f5c, 0xa8736a, 0xba8478, 0xcf9d8c] },
+  barro: { trazo: 'terrones', tonos: [0x4a3536, 0x5f4640, 0x75584b, 0x8f7059] },
+  adobe: { trazo: 'ladrillo', tonos: [0x8d5f4b, 0xb07c59, 0xc79369, 0xdcae80] },
+  piedra_tallada: { trazo: 'ladrillo', tonos: [0x4f4c6b, 0x77748f, 0x8d89a4, 0xaba6bb] },
+  ramas: { trazo: 'paja', tonos: [0x3f2a35, 0x634540, 0x85614e, 0xa88561] },
+  paja: { trazo: 'paja', tonos: [0x9a6e3f, 0xc4964d, 0xdfb760, 0xf4d983] },
+  tabla: { trazo: 'tablas', tonos: [0x6f4a42, 0xa3734f, 0xbb8a5d, 0xd4a874] },
+  cesta: { trazo: 'trenza', tonos: [0x74503f, 0xa67a4c, 0xc79a5c, 0xe3bd7a] },
+  piel: { trazo: 'matas', tonos: [0x5b3a36, 0x7f5546, 0xa17257, 0xc49a74] },
+  tela_a: { trazo: 'tela', tonos: [0x8a3340, 0xb24a4a, 0xc9605a, 0xe89a7a] },
+  tela_b: { trazo: 'tela', tonos: [0x2b5474, 0x3f7793, 0x5592a8, 0x93c4c4] },
 };
 
 export const ASPECTOS: Record<string, FichaAspecto> = {
@@ -70,4 +96,26 @@ export const ASPECTOS: Record<string, FichaAspecto> = {
   tronco_pino: { arriba: 'tronco_pino_corte', lados: 'tronco_pino', abajo: 'tronco_pino_corte' },
   agua: { arriba: 'agua', lados: 'agua', abajo: 'agua', opacidad: 0.7 },
   lava: { arriba: 'lava', lados: 'lava', abajo: 'lava', brillo: 1 },
+  hielo: { arriba: 'hielo', lados: 'hielo', abajo: 'hielo', opacidad: 0.85 },
+  vapor: { arriba: 'vapor', lados: 'vapor', abajo: 'vapor', opacidad: 0.3 },
+  gas: { arriba: 'gas', lados: 'gas', abajo: 'gas', opacidad: 0.4 },
+  fuego: { arriba: 'fuego', lados: 'fuego', abajo: 'fuego', brillo: 1 },
+  brasas: { arriba: 'brasas', lados: 'brasas', abajo: 'brasas', brillo: 1 },
+  ceniza: { arriba: 'ceniza', lados: 'ceniza', abajo: 'ceniza' },
+  carbon: { arriba: 'carbon', lados: 'carbon', abajo: 'carbon' },
+  cobre: { arriba: 'cobre', lados: 'cobre', abajo: 'cobre' },
+  estano: { arriba: 'estano', lados: 'estano', abajo: 'estano' },
+  hierro: { arriba: 'hierro', lados: 'hierro', abajo: 'hierro' },
+  arcilla: { arriba: 'arcilla', lados: 'arcilla', abajo: 'arcilla' },
+  barro: { arriba: 'barro', lados: 'barro', abajo: 'barro' },
+  adobe: { arriba: 'adobe', lados: 'adobe', abajo: 'adobe' },
+  piedra_tallada: { arriba: 'piedra_tallada', lados: 'piedra_tallada', abajo: 'piedra_tallada' },
+  ramas: { arriba: 'ramas', lados: 'ramas', abajo: 'ramas' },
+  paja: { arriba: 'paja', lados: 'paja', abajo: 'paja' },
+  tabla: { arriba: 'tabla', lados: 'tabla', abajo: 'tabla' },
+  mesa: { arriba: 'cesta', lados: 'tabla', abajo: 'tabla' },
+  cesta: { arriba: 'cesta', lados: 'cesta', abajo: 'cesta' },
+  piel: { arriba: 'piel', lados: 'piel', abajo: 'piel' },
+  tela_a: { arriba: 'tela_a', lados: 'tela_a', abajo: 'tela_a' },
+  tela_b: { arriba: 'tela_b', lados: 'tela_b', abajo: 'tela_b' },
 };

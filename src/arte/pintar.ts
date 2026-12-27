@@ -148,6 +148,88 @@ const TRAZOS: Record<Trazo, (azar: () => number) => Lamina> = {
     for (let i = 0; i < l.tonos.length; i++) l.tonos[i] = [3, 0, 1, 2][l.tonos[i]];
     return l;
   },
+  tablas(azar) { // tres tablones por metro, de anchos distintos y con vetas largas
+    const l = new Lamina(2);
+    for (const [y0, alto] of [[0, 11], [11, 9], [20, 12]]) {
+      const junta = Math.floor(azar() * PUNTOS), tono = azar() < 0.5 ? 1 : 2;
+      for (let y = y0; y < y0 + alto; y++)
+        for (let x = 0; x < PUNTOS; x++) l.poner(x, y, y === y0 || x === junta ? 0 : y === y0 + alto - 1 ? 3 : tono);
+      for (let k = 0; k < 3; k++) {
+        const x = Math.floor(azar() * PUNTOS), y = y0 + 2 + Math.floor(azar() * (alto - 4)), n = 6 + azar() * 10;
+        for (let i = 0; i < n; i++) if (vuelta(x + i) !== junta) l.poner(x + i, y, 3 - tono);
+      }
+    }
+    return l;
+  },
+  paja(azar) { // tallos caídos, unos encima de otros
+    const l = new Lamina(1);
+    repartir(9, azar, (x, y) => {
+      const tono = Math.floor(azar() * 4), n = 5 + azar() * 6, cae = azar() < 0.5 ? 2 : 3;
+      for (let i = 0; i < n; i++) l.poner(x + Math.floor(i / cae), y - i, tono);
+    });
+    return l;
+  },
+  trenza() {
+    const l = new Lamina(0);
+    for (let y = 0; y < PUNTOS; y++)
+      for (let x = 0; x < PUNTOS; x++) {
+        const tumbada = ((x >> 2) + (y >> 2)) % 2 === 0, a = tumbada ? y % 4 : x % 4, b = tumbada ? x % 4 : y % 4;
+        l.poner(x, y, a === 0 ? 0 : a === 2 && b > 0 ? 3 : tumbada ? 2 : 1);
+      }
+    return l;
+  },
+  ladrillo(azar) { // piezas anchas y desiguales, colocadas a mano
+    const l = new Lamina(0);
+    for (let fila = 0; fila < 4; fila++) {
+      const corre = Math.floor(azar() * PUNTOS), medio = 13 + Math.floor(azar() * 6);
+      for (const [desde, ancho] of [[0, medio], [medio, PUNTOS - medio]]) {
+        const tono = azar() < 0.5 ? 1 : 2;
+        for (let y = 1; y < P; y++)
+          for (let x = 1; x < ancho; x++) {
+            const esquina = (x === 1 || x === ancho - 1) && (y === 1 || y === P - 1);
+            if (!esquina) l.poner(corre + desde + x, fila * P + y, y === P - 1 ? 3 : tono);
+          }
+      }
+    }
+    repartir(4, azar, (x, y) => l.poner(x, y, 0));
+    return l;
+  },
+  llamas(azar) { // lenguas que suben; por abajo, lo más claro
+    const l = new Lamina(1);
+    repartir(4, azar, (x, y) => {
+      for (let k = 0; k < 9; k++) {
+        const ancho = Math.round((9 - k) / 3), dx = Math.round(Math.sin(k * 0.8 + x));
+        for (let i = -ancho; i <= ancho; i++) l.poner(x + i + dx, y + k, Math.abs(i) < ancho - 1 && k < 6 ? 3 : 2);
+      }
+      l.poner(x + 3, y + 7, 0); l.poner(x + 4, y + 8, 0);
+    });
+    return l;
+  },
+  hielo(azar) {
+    const l = new Lamina(2);
+    repartir(2, azar, (x, y) => l.mancha(x, y, 6, 3, 1));
+    repartir(3, azar, (x, y) => { // grieta en diagonal con su reflejo
+      const n = 4 + azar() * 7;
+      for (let i = 0; i < n; i++) { l.poner(x + i, y + (i >> 1), 3); if (i % 3) l.poner(x + i, y + (i >> 1) - 1, 0); }
+    });
+    return l;
+  },
+  nube(azar) {
+    const l = new Lamina(1);
+    repartir(4, azar, (x, y) => { l.mancha(x, y, 4, 3, 2); l.mancha(x - 1, y + 1, 2, 1.5, 3); });
+    repartir(4, azar, (x, y) => l.mancha(x, y, 1.5, 1, 0));
+    return l;
+  },
+  tela(azar) { // rombos sobre una urdimbre
+    const l = new Lamina(1);
+    for (let y = 0; y < PUNTOS; y++)
+      for (let x = 0; x < PUNTOS; x++) {
+        const r = Math.abs((x % 16) - 8) + Math.abs((y % 16) - 8);
+        l.poner(x, y, r === 6 ? 3 : r === 2 || r === 11 ? 0 : (x + y) % 4 === 0 ? 2 : 1);
+      }
+    repartir(3, azar, (x, y) => l.poner(x, y, 2));
+    return l;
+  },
 };
 
 /** Escribe un dibujo en RGBA a partir de `inicio`. La fila 0 es la de abajo. */
@@ -160,6 +242,15 @@ export function pintar(nombre: string, d: Dibujo, salida: Uint8Array, inicio: nu
     salida[inicio + i * 4 + 3] = 255;
   };
   tonos.forEach((t, i) => poner(i, d.tonos[t]));
+  if (d.vetas) {
+    const [sombra, brillo] = d.vetas;
+    const punto = (x: number, y: number, color: number) => poner(vuelta(x) + PUNTOS * vuelta(y), color);
+    repartir(4, azar, (x, y) => {
+      if (azar() < 0.25) return;
+      for (const [i, j] of [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [-1, 0], [1, -1]]) punto(x + i, y + j, sombra);
+      punto(x, y + 1, brillo); punto(x + 1, y, brillo);
+    });
+  }
   if (!d.flecos) return;
   const { flecos } = d;
   for (let fila = 0; fila < CUBOS_POR_DIBUJO; fila++) {

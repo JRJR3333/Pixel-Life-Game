@@ -23,7 +23,7 @@ test('las capas salen siempre iguales, opacas y solo con los tonos de su ficha',
   assert.equal(capas.length, BYTES * CAPAS);
   assert.deepEqual(pintarCapas(), capas);
   Object.entries(DIBUJOS).forEach(([nombre, d], capa) => {
-    const permitidos = new Set([...d.tonos, ...(d.flecos ?? [])]), usados = new Set<number>();
+    const permitidos = new Set([...d.tonos, ...(d.flecos ?? []), ...(d.vetas ?? [])]), usados = new Set<number>();
     for (let y = 0; y < PUNTOS; y++)
       for (let x = 0; x < PUNTOS; x++) {
         const c = color(capa, x, y);
