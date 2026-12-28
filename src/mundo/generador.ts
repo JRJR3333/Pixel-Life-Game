@@ -5,7 +5,7 @@ import { type Arbol, bloqueDeArbol, crearArbol, VUELO } from './arboles.ts';
 import { AIRE, numeroDeBloque } from './fichas.ts';
 import { dentro, LADO, MAR } from './medidas.ts';
 import { type Llano, Relieve } from './relieve.ts';
-import { azar, numeroDe, ruido2, ruido3, suave } from './ruido.ts';
+import { azar, crearRuido3, crearRuidos, numeroDe, suave } from './ruido.ts';
 
 const HIERBA = numeroDeBloque('hierba'), TIERRA = numeroDeBloque('tierra'), ARENA = numeroDeBloque('arena');
 const GRAVA = numeroDeBloque('grava'), NIEVE = numeroDeBloque('nieve'), FONDO = numeroDeBloque('roca_fondo');
@@ -28,12 +28,16 @@ interface Columnas {
   max: number;
 }
 
+const RUIDOS = { // nombre: [paso, sal]
+  franja: [8, 50], franjaFina: [5, 51], boca: [8, 52], borde: [5, 53], bosque: [9, 71], claros: [7, 72],
+} as const;
 const REJA = 4; // las cuevas se calculan cada 4 cubos y se rellenan entre medias
 const MAX_PLANTAS = 48;
 
 export class GeneradorTerreno implements Generador {
   readonly semilla: number;
   private readonly forma: Relieve;
+  private readonly ruido;
   private readonly plantas = new Map<string, Columnas>();
   private readonly bosque = new Map<number, Arbol | null>();
   private readonly cuevas: Cuevas;
@@ -41,6 +45,7 @@ export class GeneradorTerreno implements Generador {
   constructor(semilla: string) {
     this.semilla = numeroDe(semilla);
     this.forma = new Relieve(this.semilla);
+    this.ruido = crearRuidos(RUIDOS, this.semilla);
     this.cuevas = new Cuevas(this.semilla);
   }
 
@@ -78,7 +83,8 @@ export class GeneradorTerreno implements Generador {
 
   relieve(x0: number, z0: number, paso: number, lado: number, conArboles: boolean,
     alturas: Int16Array, bloques: Uint16Array, agua: Int16Array): void {
-    const c = this.columnas(x0, z0, paso, lado);
+    // Los trozos piden lo mismo dos veces aquí y otra en `rellenar`.
+    const c = paso === 1 && lado > 2 ? this.planta(x0, z0, lado) : this.columnas(x0, z0, paso, lado);
     for (let k = 0, i = 0; k < lado; k++) for (let j = 0; j < lado; j++, i++) {
       let h = c.altura[i], b: number = c.arriba[i];
       agua[i] = c.nivel[i] > h ? c.nivel[i] : 0;
@@ -162,7 +168,7 @@ export class GeneradorTerreno implements Generador {
   }
 
   private columnas(x0: number, z0: number, paso: number, lado: number): Columnas {
-    const n = lado * lado, s = this.semilla;
+    const n = lado * lado;
     const c: Columnas = {
       altura: new Int16Array(n), nivel: new Int16Array(n), arriba: new Uint8Array(n),
       franja: new Int16Array(n), boca: new Uint8Array(n), max: 0,
@@ -185,15 +191,15 @@ export class GeneradorTerreno implements Generador {
         cuesta = Math.max(Math.abs(a - alto), Math.abs(b - alto));
       }
       c.arriba[i] = this.superficie(x, z, alto, nivel, cuesta);
-      c.franja[i] = Math.round(ruido2(x, z, 8, s + 50) * 14 + ruido2(x, z, 5, s + 51) * 2) + 64;
-      c.boca[i] = nivel === MAR && alto > MAR + 6 && ruido2(x, z, 8, s + 52) > CUEVAS.bocas && !this.forma.enLlano(x, z) ? 1 : 0;
+      c.franja[i] = Math.round(this.ruido.franja(x, z) * 14 + this.ruido.franjaFina(x, z) * 2) + 64;
+      c.boca[i] = nivel === MAR && alto > MAR + 6 && this.ruido.boca(x, z) > CUEVAS.bocas && !this.forma.enLlano(x, z) ? 1 : 0;
     }
     return c;
   }
 
   /** Bloque de arriba de una columna. */
   private superficie(x: number, z: number, h: number, nivel: number, cuesta: number): number {
-    const borde = ruido2(x, z, 5, this.semilla + 53);
+    const borde = this.ruido.borde(x, z);
     if (h < nivel - 4) return borde > 0.1 ? GRAVA : ARENA;
     if (h < nivel + 2 + borde * 2) return nivel === MAR ? ARENA : GRAVA;
     if (cuesta >= TERRENO.ladera) return PIEDRA;
@@ -239,7 +245,7 @@ export class GeneradorTerreno implements Generador {
     let a: Arbol | null = null;
     const r = azar(i, k, this.semilla + 70);
     const x = i * c + 2 + (r % (c - 4)), z = k * c + 2 + ((r >>> 8) % (c - 4));
-    const denso = ruido2(x, z, 9, this.semilla + 71) + ruido2(x, z, 7, this.semilla + 72) * 0.4;
+    const denso = this.ruido.bosque(x, z) + this.ruido.claros(x, z) * 0.4;
     const posible = ARBOLES.claro + (ARBOLES.bosque - ARBOLES.claro) * suave(-0.05, 0.5, denso);
     if ((r >>> 16) / 65536 < posible) {
       const alturas = new Int16Array(4), bloques = new Uint16Array(4);
@@ -259,18 +265,27 @@ const dentroDeCueva = (y: number) => (y < CUEVAS.lava ? LAVA : AIRE);
 
 /** Galerías, donde se cruzan dos ruidos, y salas en lo hondo. */
 class Cuevas {
-  private readonly semilla: number;
+  private readonly galerias;
+  private readonly salas;
   private nudos = [new Float32Array(0), new Float32Array(0), new Float32Array(0)];
+  /** 1 en las celdas de la reja donde puede haber hueco: en las demás no hace falta calcular cubo a cubo. */
+  private posible = new Uint8Array(0);
   private n = 0;
   private dx = 0; private dy = 0; private dz = 0;
 
-  constructor(semilla: number) { this.semilla = semilla; }
+  constructor(semilla: number) {
+    this.galerias = [0, 1].map((cual) => crearRuido3(7, 6, semilla + 60000 + cual * 5000));
+    this.salas = crearRuido3(7, 5, semilla + 70000);
+  }
 
   /** Calcula los nudos que rodean un dado. Devuelve si puede haber algún hueco. */
   preparar(x0: number, y0: number, z0: number, lado: number): boolean {
     this.dx = x0 & (REJA - 1); this.dy = y0 & (REJA - 1); this.dz = z0 & (REJA - 1);
     const n = this.n = Math.ceil((lado + REJA - 1) / REJA) + 1;
-    if (this.nudos[0].length < n ** 3) this.nudos = this.nudos.map(() => new Float32Array(n ** 3));
+    if (this.nudos[0].length < n ** 3) {
+      this.nudos = this.nudos.map(() => new Float32Array(n ** 3));
+      this.posible = new Uint8Array(n ** 3);
+    }
     const [a, b, s] = this.nudos;
     let alguno = false;
     for (let y = 0, i = 0; y < n; y++) for (let z = 0; z < n; z++) for (let x = 0; x < n; x++, i++) {
@@ -280,13 +295,35 @@ class Cuevas {
       s[i] = this.sala(px, py, pz);
       if ((Math.abs(a[i]) < 0.35 && Math.abs(b[i]) < 0.35) || s[i] > CUEVAS.sala - 0.3) alguno = true;
     }
+    if (alguno) this.descartar(n);
     return alguno;
+  }
+
+  /** Entre ocho nudos nunca sale más que el mayor ni menos que el menor. */
+  private descartar(n: number): void {
+    const [a, b, s] = this.nudos, g = CUEVAS.galeria + 0.001, capa = n * n;
+    const cruza = (v: Float32Array, p: number) => {
+      let menor = Infinity, mayor = -Infinity;
+      for (let i = 0; i < 8; i++) {
+        const w = v[p + (i & 1) + (i & 2 ? n : 0) + (i & 4 ? capa : 0)];
+        if (w < menor) menor = w;
+        if (w > mayor) mayor = w;
+      }
+      return menor < g && mayor > -g;
+    };
+    for (let y = 0; y < n - 1; y++) for (let z = 0; z < n - 1; z++) for (let x = 0; x < n - 1; x++) {
+      const p = x + n * (z + n * y);
+      let sala = -Infinity;
+      for (let i = 0; i < 8; i++) sala = Math.max(sala, s[p + (i & 1) + (i & 2 ? n : 0) + (i & 4 ? capa : 0)]);
+      this.posible[p] = sala > CUEVAS.sala - 0.001 || (cruza(a, p) && cruza(b, p)) ? 1 : 0;
+    }
   }
 
   /** ¿Es cueva este cubo del dado preparado? */
   hueco(x: number, y: number, z: number, alto: number): boolean {
-    const [a, b, s] = this.nudos, g = grosor(alto);
     x += this.dx; y += this.dy; z += this.dz;
+    if (!this.posible[(x >> 2) + this.n * ((z >> 2) + this.n * (y >> 2))]) return false;
+    const [a, b, s] = this.nudos, g = grosor(alto);
     return (Math.abs(entre(a, this.n, x, y, z)) < g && Math.abs(entre(b, this.n, x, y, z)) < g)
       || entre(s, this.n, x, y, z) > CUEVAS.sala;
   }
@@ -303,8 +340,8 @@ class Cuevas {
     return valor((a, b, c) => this.sala(a, b, c)) > CUEVAS.sala;
   }
 
-  private galeria(x: number, y: number, z: number, cual: number) { return ruido3(x, y, z, 7, 6, this.semilla + 60000 + cual * 5000); }
-  private sala(x: number, y: number, z: number) { return ruido3(x, y, z, 7, 5, this.semilla + 70000) - suave(60, 180, y) * 0.4; }
+  private galeria(x: number, y: number, z: number, cual: number) { return this.galerias[cual](x, y, z); }
+  private sala(x: number, y: number, z: number) { return this.salas(x, y, z) - suave(60, 180, y) * 0.4; }
 }
 
 const grosor = (y: number) => CUEVAS.galeria * suave(-8, 14, y);
