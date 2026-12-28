@@ -5,8 +5,8 @@ import type { Cambios } from './cambios.ts';
 const BASE = 'pixel-life-game', TABLA = 'cambios';
 const ESPERA = 500; // ms: como mucho un guardado en este tiempo
 
-/** Una zona cambiada. `valores` apunta a `nombres`. */
-export interface ZonaGuardada { indices: Uint16Array; valores: Uint16Array; nombres: string[] }
+/** Una zona cambiada. `valores` apunta a `nombres`, con un byte si caben: las partidas de antes llevan dos. */
+export interface ZonaGuardada { indices: Uint16Array; valores: Uint8Array | Uint16Array; nombres: string[] }
 
 export function empaquetar(zona: ReadonlyMap<number, number>, bloques: readonly Bloque[], perdidos?: ReadonlyMap<number, string>): ZonaGuardada {
   const nombres: string[] = [], puesto = new Map<string, number>();
@@ -19,7 +19,7 @@ export function empaquetar(zona: ReadonlyMap<number, number>, bloques: readonly 
   };
   for (const [i, b] of zona) meter(i, bloques[b].id);
   for (const [i, id] of perdidos ?? []) meter(i, id);
-  return { indices: indices.slice(0, n), valores: valores.slice(0, n), nombres };
+  return { indices: indices.slice(0, n), valores: nombres.length > 256 ? valores.slice(0, n) : Uint8Array.from(valores.subarray(0, n)), nombres };
 }
 
 /** perdidos: los que ya no tienen ficha. No se ponen, pero se conservan al volver a guardar. */

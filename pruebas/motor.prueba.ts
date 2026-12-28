@@ -7,7 +7,8 @@ import { copiaCercana, envolver, Estado, type Bloque } from '../src/comun/puerta
 import { Almacen } from '../src/motor/almacen.ts';
 import { Cambios } from '../src/motor/cambios.ts';
 import { desempaquetar, empaquetar } from '../src/motor/guardado.ts';
-import { CARAS_TAPA, CON_MARGEN, crearTablas, juntar, mallarZona, tapa, ZONA, type Caras } from '../src/motor/mallar.ts';
+import { CON_MARGEN, crearTablas, Malla, mallarZona, ZONA, type Caras } from '../src/motor/mallar.ts';
+import { bytesDe, empaquetarZona, leerZona, ponerEnZona, zonaLisa, type Zona } from '../src/motor/zona.ts';
 // @ts-expect-error herramienta sin tipos
 import { buscarFallos } from '../herramientas/limites.mjs';
 
@@ -18,18 +19,28 @@ const tablas = crearTablas(BLOQUES, (id) => ({
 }));
 const A = CON_MARGEN;
 
-/** Superficie en cubos, comprobando que cada cara mira hacia donde dice. */
+/** La x, la y o la z de una esquina de una cara. */
+const esquina = (c: Caras, cara: number, e: number, eje: number): number => {
+  const p = (cara * 4 + e) * 4;
+  return eje === 1 ? c.datos[p + 1] : eje === 0 ? c.datos[p] & 63 : c.datos[p] >> 6;
+};
+/** Superficie en cubos, comprobando que cada cara mira hacia donde dice y está en su grupo. */
 function superficie(c: Caras | null): number {
   let total = 0;
-  if (c) for (let n = 0; n < c.posiciones.length; n += 16) {
-    const p = (e: number, i: number): number => c.posiciones[n + e * 4 + i];
-    const u = [0, 1, 2].map((i) => p(1, i) - p(0, i)), v = [0, 1, 2].map((i) => p(3, i) - p(0, i));
+  if (c) for (let n = 0; n < c.cortes[8]; n++) {
+    const u = [0, 1, 2].map((i) => esquina(c, n, 1, i) - esquina(c, n, 0, i)), v = [0, 1, 2].map((i) => esquina(c, n, 3, i) - esquina(c, n, 0, i));
     const normal: number[] = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    const cara: number = c.datos[n + 1];
+    const cara: number = (c.datos[n * 16 + 2] >> 8) & 7, grupo: number = [...c.cortes].filter((k) => k <= n).length - 1;
     assert.equal(Math.sign(normal[cara >> 1]), cara & 1 ? -1 : 1);
+    assert.ok(([[0, 1, 2, 4, 5], [0], [4], [2], [3], [1], [5], [0, 1, 2, 4, 5]][grupo]).includes(cara));
     total += Math.abs(normal[cara >> 1]);
   }
   return total;
+}
+function mallar(cubos: Uint16Array, suelo: number, y0 = 0): { opaca: Caras | null; agua: Caras | null } {
+  const opaca = new Malla(), agua = new Malla();
+  mallarZona(cubos, new Int16Array(A * A).fill(suelo), y0, tablas, opaca, agua);
+  return { opaca: opaca.copiar(), agua: agua.copiar() };
 }
 
 test('vuelta del mundo', () => {
@@ -41,7 +52,7 @@ test('vuelta del mundo', () => {
 test('se pintan todas las caras visibles y ninguna más', () => {
   let azar = 7;
   const cubos = Uint16Array.from({ length: A ** 3 }, () => ((azar = (azar * 48271) % 2147483647) % 10 < 3 ? 1 : azar % 10 < 4 ? 2 : 0));
-  const m = mallarZona(cubos, new Int16Array(A * A).fill(767), 0, tablas);
+  const m = mallar(cubos, 767);
   let piedra = 0, agua = 0;
   for (let y = 1; y <= ZONA; y++) for (let z = 1; z <= ZONA; z++) for (let x = 1; x <= ZONA; x++) {
     const p = x + A * (z + A * y);
@@ -56,24 +67,47 @@ test('se pintan todas las caras visibles y ninguna más', () => {
 
 test('un llano es una sola cara, y sus bordes no se pintan', () => {
   const cubos = new Uint16Array(A ** 3).fill(1, 0, A * A * 11); // suelo en y = 10
-  const { opaca } = mallarZona(cubos, new Int16Array(A * A).fill(10), 0, tablas);
-  assert.equal(opaca!.posiciones.length / 16, 1);
+  const { opaca } = mallar(cubos, 10);
+  assert.equal(opaca!.cortes[8], 1);
   assert.equal(superficie(opaca), ZONA * ZONA);
 });
 
 test('una columna junta sus zonas a su altura y tapa lo que falta debajo', () => {
-  const cubos = new Uint16Array(A ** 3).fill(1, 0, A * A * 11);
-  const { opaca } = mallarZona(cubos, new Int16Array(A * A).fill(10), 0, tablas);
-  const fondo = tapa(64, 2), todo = juntar([{ caras: opaca, y0: 64 }, { caras: null, y0: 96 }, { caras: fondo, y0: 0 }])!;
-  assert.equal(todo.posiciones[1], 64 + 10);
-  assert.equal(fondo.posiciones.length / 16, CARAS_TAPA);
-  assert.equal(superficie(todo), 2 * ZONA * ZONA + 4 * ZONA * 64);
-  assert.equal(juntar([{ caras: null, y0: 0 }]), null);
+  const cubos = new Uint16Array(A ** 3).fill(1, 0, A * A * 11), m = new Malla(), nada = new Malla();
+  mallarZona(cubos, new Int16Array(A * A).fill(10), 64, tablas, m, nada);
+  mallarZona(new Uint16Array(A ** 3), new Int16Array(A * A).fill(10), 96, tablas, m, nada);
+  m.tapar(64, 2);
+  const todo = m.copiar()!;
+  assert.deepEqual([...todo.cortes], [0, 5, 5, 5, 6, 6, 6, 6, 11]);
+  assert.equal(esquina(todo, 5, 0, 1), 64 + 10);
+  assert.equal(superficie(todo), ZONA * ZONA + 2 * (ZONA * ZONA + 4 * ZONA * 64));
+  assert.deepEqual([...todo.caja], [0, 74, 0, 32, 74, 32]); // la tapa no cuenta
+  m.vaciar();
+  assert.equal(m.copiar(), null);
+});
+
+test('una zona empaquetada dice lo mismo que sus cubos, también al cambiarlos', () => {
+  let s = 5;
+  const azar = (n: number) => (s = (s * 48271) % 2147483647) % n, N = ZONA ** 3;
+  for (const distintos of [1, 2, 3, 9, 40, 256]) {
+    const cubos = Uint8Array.from({ length: N }, () => azar(distintos)), hecha = empaquetarZona(cubos, ZONA, 0, 0, 0);
+    assert.equal(typeof hecha === 'number', distintos === 1);
+    const zona: Zona = typeof hecha === 'number' ? zonaLisa(hecha) : hecha;
+    const iguales = () => { for (let i = 0; i < N; i++) if (leerZona(zona, i & 31, i >> 10, (i >> 5) & 31) !== cubos[i]) return false; return true; };
+    assert.ok(iguales());
+    for (let k = 0; k < 20000; k++) {
+      const i = azar(N), b = azar(k % 3 ? distintos : 256);
+      cubos[i] = b;
+      ponerEnZona(zona, i & 31, i >> 10, (i >> 5) & 31, b);
+    }
+    assert.ok(iguales());
+    assert.ok(bytesDe(zona) < N * 2.5); // el sitio que deja un dado al crecer está acotado
+  }
 });
 
 test('el almacén da la vuelta al mundo y avisa de lo que falta', () => {
-  const a = new Almacen(BLOQUES), datos = new Uint8Array(ZONA ** 3);
-  datos[31 + 32 * (31 + 32 * 5)] = 1;
+  const a = new Almacen(BLOQUES), datos = zonaLisa(0);
+  ponerEnZona(datos, 31, 5, 31, 1);
   a.guardar(Almacen.clave(-1, -1), [{ zy: 6, datos }, { zy: 7, datos: 0 }]);
   assert.equal(a.estadoEn(-1, 6 * 32 + 5, -1), Estado.solido);
   assert.equal(a.estadoEn(8191, 6 * 32 + 5, 8191), Estado.solido);
@@ -115,6 +149,8 @@ test('un cambio en el borde llega a los dos trozos, también en la vuelta del mu
 
 test('lo guardado va por id: aguanta otro orden de bloques y conserva los que ya no existen', () => {
   const guardada = empaquetar(new Map([[7, 1], [40, 0], [9, 2]]), BLOQUES);
+  assert.ok(guardada.valores instanceof Uint8Array);
+  assert.deepEqual(desempaquetar({ ...guardada, valores: Uint16Array.from(guardada.valores) }, BLOQUES), desempaquetar(guardada, BLOQUES)); // las de antes
   const otros = [BLOQUES[0], bloque('nuevo', Estado.solido), BLOQUES[1]]; // sin agua
   const { zona, perdidos } = desempaquetar(guardada, otros);
   assert.deepEqual([...zona], [[7, 2], [40, 0]]);

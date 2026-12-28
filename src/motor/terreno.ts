@@ -1,7 +1,7 @@
 // Decide qué trozos hacen falta, los encarga y los enseña. Todo lo que se ve son los cubos de verdad: no hay
 // versiones simplificadas, así que nada cambia de forma ni desaparece al acercarse o alejarse.
 import {
-  BufferAttribute, BufferGeometry, Group, Mesh, Sphere, Vector3, type DataArrayTexture, type MeshLambertMaterial,
+  BufferAttribute, BufferGeometry, Group, IntType, Mesh, Sphere, Vector3, type DataArrayTexture, type MeshLambertMaterial,
 } from 'three';
 import { CAPAS, pintarCapas } from '../arte/puerta.ts';
 import { copiaCercana, CUBO, Estado, MUNDO, type Celda, type Datos, type EstadoEn, type Punto, type TodosLosCubos } from '../comun/puerta.ts';
@@ -9,9 +9,9 @@ import { BLOQUES, crearGenerador } from '../mundo/puerta.ts';
 import { Almacen } from './almacen.ts';
 import { alturaVale, type Cambios } from './cambios.ts';
 import type { Ajustes } from './ajustes.ts';
-import { CARAS_TAPA, ZONA, type Caras, type Relieve } from './mallar.ts';
+import { ZONA, type Caras, type Relieve } from './mallar.ts';
 import type { Foco } from './luces.ts';
-import { crearMaterial, crearTextura } from './material.ts';
+import { crearMaterial, crearMaterialSombra, crearTextura } from './material.ts';
 import type { AlObrero, DelObrero, EncargoMapa, Entrega } from './obrero.ts';
 import { crearSuelo } from './suelo.ts';
 
@@ -28,7 +28,9 @@ interface Trozo {
   pedido: boolean;
   visto: number;
 }
-interface Parte { mallas: Mesh[]; version: number; luces: Float32Array }
+interface Parte { mallas: Malla[]; version: number; luces: Float32Array }
+/** cortes: los de Caras. */
+interface Malla { mesh: Mesh<BufferGeometry>; cortes: Uint32Array }
 const TODO = -1;
 /** Lo que hay que rehacer por un cambio. Se enseña todo a la vez, para que no se vea una rendija entre trozos. */
 interface Lote { faltan: number; hechas: { e: Entrega; p: Pedido }[]; desde: number }
@@ -55,18 +57,23 @@ export interface Terreno {
   readonly despejado: number;
   /** De 0 a 1: cuánto se ha cargado de lo que se ve al empezar. */
   readonly preparado: number;
+  /** Vuelve a cargarlo todo: el navegador ha tirado lo que había en la gráfica. */
+  rehacer(): void;
   /** El relieve con árboles visto desde arriba, en cubos. Espera a que no falte terreno por cargar. */
   relieve(x0: number, z0: number, paso: number, lado: number): Promise<Relieve>;
   datos(): Datos;
 }
 
+const CARAS_CORTAS = 1 << 14; // las que caben con esquinas de 2 bytes: sobra para casi cualquier trozo
 const MAX_CARAS = 1 << 16;
+const DE_LADO = 48; // cubos que puede alejarse la cámara de donde se decidió: su distancia y lo que se anda entre medias
 const MS_POR_IMAGEN = 2; // tiempo para montar lo que entregan los obreros, como poco
 const PARTE_DE_IMAGEN = 0.15; // y como mucho, de lo que tarda una imagen: si va lento, que no se quede atrás
 const POR_OBRERO = 4; // encargos a la vez, para que ninguno espere parado
 const RADIO_HONDO = 3; // columnas alrededor del jugador que se cargan también bajo tierra
 const ANTES = 16; // metros más allá de lo que se ve en los que ya se va cargando
 const SOBRE_LUZ = 0.6; // metros por encima del bloque: a su altura, la luz pasaría rozando el suelo
+const VACIO = new Uint16Array(0);
 const LEJOS_LUZ = 48; // metros a los que un bloque que alumbra deja de contar
 const VECINOS = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 const DESPUES = 32; // metros más allá de lo que se ve en los que aún se conserva, por si se vuelve atrás
@@ -74,15 +81,21 @@ const DESPUES = 32; // metros más allá de lo que se ve en los que aún se cons
 export function crearTerreno(semilla: string, ajustes: Ajustes, cambios: Cambios): Terreno {
   const objeto = new Group();
   const textura = crearTextura(pintarCapas(), CAPAS);
-  const material = crearMaterial(textura, false), materialAgua = crearMaterial(textura, true);
+  const material = crearMaterial(textura, false), materialAgua = crearMaterial(textura, true), materialSombra = crearMaterialSombra();
   const almacen = new Almacen(BLOQUES);
   const generador = crearGenerador(semilla), pies = generador.nacimiento();
   const nacimiento = { x: (pies.x + 0.5) * CUBO, y: pies.y * CUBO, z: (pies.z + 0.5) * CUBO };
 
-  // Todas las caras son cuadrados: comparten una única lista de esquinas.
-  const esquinas = new Uint32Array(MAX_CARAS * 6);
-  for (let c = 0; c < MAX_CARAS; c++) esquinas.set([0, 1, 2, 0, 2, 3].map((e) => e + c * 4), c * 6);
-  const indice = new BufferAttribute(esquinas, 1);
+  // Todas las caras son cuadrados: comparten una única lista de esquinas. La larga solo se hace si algún trozo la necesita.
+  const crearIndice = (caras: number) => {
+    const esquinas = caras > CARAS_CORTAS ? new Uint32Array(caras * 6) : new Uint16Array(caras * 6);
+    for (let c = 0, i = 0; c < caras; c++) for (const e of [0, 1, 2, 0, 2, 3]) esquinas[i++] = e + c * 4;
+    return new BufferAttribute(esquinas, 1);
+  };
+  const indiceCorto = crearIndice(CARAS_CORTAS);
+  let indiceLargo: BufferAttribute | null = null;
+  // Todo lo de dentro se coloca una vez y no se mueve: que Three.js no lo repase en cada imagen.
+  objeto.updateMatrixWorld = () => {};
 
   const trozos = new Map<number, Trozo>();
   let vuelta = 0, pendientes: Trozo[] = [], hondas: { t: Trozo; zy: number }[] = [];
@@ -140,35 +153,50 @@ export function crearTerreno(semilla: string, ajustes: Ajustes, cambios: Cambios
   const claveZona = (t: Trozo, zy: number) => `${t.tx},${zy},${t.tz}`;
 
   // --- Mallas ---
-  function montar(grupo: Group, caras: Caras, mat: MeshLambertMaterial, conTapa = false): Mesh {
-    const g = new BufferGeometry(), p = caras.posiciones, cuantas = p.length / 16;
+  function montar(grupo: Group, { datos, cortes, caja }: Caras, mat: MeshLambertMaterial): Malla {
+    const g = new BufferGeometry(), cuantas = datos.length / 16;
     if (cuantas > MAX_CARAS) throw new Error(`Un trozo tiene ${cuantas} caras`);
-    g.setAttribute('position', new BufferAttribute(p, 4));
-    g.setAttribute('dato', new BufferAttribute(caras.datos, 4));
-    g.setIndex(indice);
-    g.setDrawRange(0, cuantas * 6);
-    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-    const medir = p.length - (conTapa ? CARAS_TAPA * 16 : 0); // la tapa solo se ve por dentro de lo demás
-    for (let i = 0; i < medir; i += 4) for (let e = 0; e < 3; e++) {
-      if (p[i + e] < min[e]) min[e] = p[i + e];
-      if (p[i + e] > max[e]) max[e] = p[i + e];
-    }
-    const a = new Vector3(...min), b = new Vector3(...max);
+    const dato = new BufferAttribute(datos, 4);
+    dato.gpuType = IntType;
+    dato.onUpload(() => { dato.array = VACIO; }); // ya está en la gráfica: aquí sobra
+    g.setAttribute('dato', dato);
+    g.setIndex(cuantas <= CARAS_CORTAS ? indiceCorto : indiceLargo ??= crearIndice(MAX_CARAS));
+    const a = new Vector3().fromArray(caja), b = new Vector3().fromArray(caja, 3);
     g.boundingSphere = new Sphere(a.clone().add(b).multiplyScalar(0.5), a.distanceTo(b) / 2);
-    const m = new Mesh(g, mat);
+    const m = new Mesh<BufferGeometry>(g, mat);
     m.scale.setScalar(CUBO);
     m.castShadow = mat === material;
+    m.customDepthMaterial = materialSombra;
     m.receiveShadow = true;
     m.matrixAutoUpdate = false;
     m.updateMatrix();
+    // La sombra se mira desde el sol, no desde la cámara: necesita todas las caras.
+    let { start, count } = g.drawRange;
+    m.onBeforeShadow = () => { ({ start, count } = g.drawRange); g.setDrawRange(0, cuantas * 6); };
+    m.onAfterShadow = () => { g.setDrawRange(start, count); };
     grupo.add(m);
-    return m;
+    m.updateMatrixWorld(true);
+    return { mesh: m, cortes };
   }
-  function borrar(mallas: Mesh[]): void {
-    for (const m of mallas) {
-      m.removeFromParent();
-      m.geometry.index = null; // es de todas: no se borra con una
-      m.geometry.dispose();
+  /**
+   * Deja fuera lo que da la espalda. ex, ez: a qué lado del trozo está la cámara: 1 si está más allá de su borde mayor,
+   * -1 si del menor y 0 si no se sabe. Lo que se dibuja va seguido, para que siga siendo una sola orden
+   * de dibujo; por eso a veces entra algo de más. Sin la tapa, que solo pasa cerca del jugador, no se recorta.
+   */
+  function recortar({ mesh, cortes: c }: Malla, ex: number, ez: number, conTapa: boolean): void {
+    let desde = 1, hasta = 7;
+    if (conTapa) {
+      desde = ex >= 0 ? 0 : ez >= 0 ? 2 : 3;
+      hasta = ez <= 0 ? 8 : ex <= 0 ? 6 : 5;
+      if (desde === 2 && hasta === 6) desde = 0; // la tapa está en las puntas
+    }
+    mesh.geometry.setDrawRange(c[desde] * 6, (c[hasta] - c[desde]) * 6);
+  }
+  function borrar(mallas: Malla[]): void {
+    for (const { mesh } of mallas) {
+      mesh.removeFromParent();
+      mesh.geometry.index = null; // es de todas: no se borra con una
+      mesh.geometry.dispose();
     }
   }
   function recibir(e: Entrega): void {
@@ -198,16 +226,11 @@ export function crearTerreno(semilla: string, ajustes: Ajustes, cambios: Cambios
       almacen.poner(t.tx * ZONA + (i & 31), z.zy * ZONA + (i >> 10), t.tz * ZONA + ((i >> 5) & 31), bloque);
     }
     if (antes) borrar(antes.mallas);
-    const mallas: Mesh[] = [];
-    if (e.opaca) mallas.push(montar(t.mallas, e.opaca, material, cual === TODO));
+    const mallas: Malla[] = [];
+    if (e.opaca) mallas.push(montar(t.mallas, e.opaca, material));
     if (e.agua) mallas.push(montar(t.mallas, e.agua, materialAgua));
     t.partes.set(cual, { mallas, version, luces: e.luces });
     if (cual === TODO) t.desde = e.zonas[0].zy;
-    // Con algo hondo ya cargado, sobra la tapa.
-    if (cual === TODO ? t.partes.size > 1 : t.partes.size === 2 && !antes) {
-      const g = t.partes.get(TODO)?.mallas[0]?.geometry;
-      if (g) g.drawRange.count -= CARAS_TAPA * 6;
-    }
     cambio = true;
   }
   function soltar(t: Trozo): void {
@@ -280,11 +303,15 @@ export function crearTerreno(semilla: string, ajustes: Ajustes, cambios: Cambios
     if (!t) trozos.set(clave, t = { clave, tx: tx & m, tz: tz & m, mallas: null, partes: new Map(), desde: 0, pedido: false, visto: 0 });
     return t;
   };
+  /** De qué lado de [desde, desde + ZONA] está `p` con holgura. */
+  const lado = (p: number, desde: number): number => (p - DE_LADO > desde + ZONA ? 1 : p + DE_LADO < desde ? -1 : 0);
   function enseñar(t: Trozo, tx: number, tz: number): void {
-    const lado = ZONA * CUBO, g = t.mallas!;
+    const largo = ZONA * CUBO, g = t.mallas!, ex = lado(x, tx * ZONA), ez = lado(z, tz * ZONA);
     g.visible = true;
-    if (g.position.x === tx * lado && g.position.z === tz * lado) return;
-    g.position.set(tx * lado, 0, tz * lado);
+    // Con algo hondo ya cargado, sobra la tapa.
+    for (const p of t.partes.values()) for (const m of p.mallas) recortar(m, ex, ez, t.partes.size === 1);
+    if (g.position.x === tx * largo && g.position.z === tz * largo) return;
+    g.position.set(tx * largo, 0, tz * largo);
     g.updateMatrix();
     g.updateMatrixWorld(true);
   }
@@ -350,6 +377,10 @@ export function crearTerreno(semilla: string, ajustes: Ajustes, cambios: Cambios
       decidir();
     },
     verHasta(metros) { vista = metros; },
+    rehacer() {
+      for (const t of trozos.values()) soltar(t);
+      cambio = true;
+    },
     hondura(p) {
       const cx = Math.floor(p.x / CUBO), cz = Math.floor(p.z / CUBO);
       return Math.min(1, Math.max(0, (almacen.sueloMinimo(cx, cz) - p.y / CUBO - 8) / 12));
@@ -359,12 +390,13 @@ export function crearTerreno(semilla: string, ajustes: Ajustes, cambios: Cambios
       repartir();
     }),
     datos: () => ({
-      'Zonas en memoria': almacen.zonas,
+      'Zonas en memoria': `${almacen.zonas}, ${(almacen.bytes / 2 ** 20).toFixed(1)} MB`,
       'Trozos a la vista': objeto.children.filter((g) => g.visible).length,
       'Metros despejados': Math.floor(despejado),
       'Por cargar': pendientes.length + encargados.size,
       'Generar un trozo': `${msTrozo.toFixed(0)} ms`,
       'Cambiar un cubo': `${msCambio.toFixed(0)} ms`,
     }),
-  };  return terreno;
+  };
+  return terreno;
 }

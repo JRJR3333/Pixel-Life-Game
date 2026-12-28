@@ -1,17 +1,34 @@
 // Convierte cubos en caras. Solo salen las visibles, y las iguales se unen en rectángulos.
 // Sin pantalla ni Three.js: corre en el obrero y en las pruebas.
 import { Estado, type Aspecto, type Bloque } from '../comun/puerta.ts';
+import { ZONA } from './zona.ts';
 
-/** Cubos de lado de una zona. */
-export const ZONA = 32;
+export { ZONA };
 /** Con un margen de un cubo por cada lado. */
 export const CON_MARGEN = ZONA + 2;
 const A = CON_MARGEN, CAPA = A * A;
 
-/** Vértices, de cuatro en cuatro por cara. posiciones: x, y, z, 0 en cubos. datos: capa, cara, luz, opacidad. */
-export interface Caras { posiciones: Int16Array; datos: Uint8Array }
+/**
+ * Lo que se dibuja, ordenado por hacia dónde mira cada cara: así, de lo lejano se salta lo que da la espalda.
+ * datos: cuatro vértices por cara y cuatro números por vértice (8 bytes): x + z * 64, y desde el fondo del mundo,
+ * capa + cara * 256 + luz * 2048, y opacidad.
+ */
+export interface Caras {
+  datos: Uint16Array;
+  /** Puesto de la primera cara de cada grupo, por GRUPOS, y al final el total. */
+  cortes: Uint32Array;
+  /** Esquinas de lo que ocupa, sin contar la tapa: x, y, z menores y mayores. */
+  caja: Float32Array;
+}
 /** Orden de las caras: +x, -x, +y, -y, +z, -z. */
 const ARRIBA = 2;
+/** La tapa va aparte, para poder quitarla. */
+const TAPA = 6;
+/**
+ * Grupos: la tapa, +x, +z, arriba y abajo, -x, -z y otra vez la tapa. Así lo que se ve desde lejos va siempre seguido
+ * y con la tapa en una punta, y todo menos la tapa también va seguido: basta una orden de dibujo.
+ */
+const GRUPOS = [TAPA, 0, 4, 2, 3, 1, 5, TAPA];
 
 /** Lo que hace falta de cada número de bloque para dibujarlo, en listas para ir rápido. */
 export interface Tablas { tipo: Uint8Array; capas: Uint8Array; opacidad: Uint8Array; brilla: Uint8Array }
@@ -34,52 +51,87 @@ export function crearTablas(bloques: readonly Bloque[], aspectoDe: (id: string) 
   return { tipo, capas, opacidad, brilla };
 }
 
-/** Lista de caras que crece sola y se reutiliza entre zonas. */
-class Lista {
-  private pos = new Int16Array(1 << 14);
-  private dat = new Uint8Array(1 << 14);
-  private n = 0;
-  vaciar(): void { this.n = 0; }
-  /** Rectángulo en el plano `eje` = q; va de (u0, w0) a (u1, w1) en los dos ejes siguientes. */
-  cara(cara: number, q: number, u0: number, w0: number, u1: number, w1: number, capa: number, luz: number, opacidad: number): void {
-    if (this.n + 16 > this.pos.length) {
-      const p = new Int16Array(this.pos.length * 2), d = new Uint8Array(this.dat.length * 2);
-      p.set(this.pos); d.set(this.dat);
-      this.pos = p; this.dat = d;
+/** Caras de una columna de zonas. Crece sola y se reutiliza de una columna a otra. */
+export class Malla {
+  private readonly listas = Array.from({ length: 7 }, () => ({ datos: new Uint16Array(1 << 11), n: 0 }));
+  private readonly caja = new Float32Array(6);
+  constructor() { this.vaciar(); }
+  vaciar(): void {
+    for (const l of this.listas) l.n = 0;
+    this.caja.fill(Infinity, 0, 3).fill(-Infinity, 3);
+  }
+  /** Rectángulo en el plano `eje` = q; va de (u0, w0) a (u1, w1) en los dos ejes siguientes. `suma`: altura que se añade a la y. */
+  cara(cara: number, q: number, u0: number, w0: number, u1: number, w1: number, suma: number, aspecto: number, opacidad: number, lista = cara): void {
+    const l = this.listas[lista];
+    if (l.n + 16 > l.datos.length) {
+      const d = new Uint16Array(l.datos.length * 2);
+      d.set(l.datos);
+      l.datos = d;
     }
-    const eje = cara >> 1, u = (eje + 1) % 3, w = (eje + 2) % 3, alReves = cara & 1;
+    const d = l.datos, eje = cara >> 1, u = (eje + 1) % 3, w = (eje + 2) % 3, alReves = cara & 1;
+    esquina[eje] = q;
     for (let e = 0; e < 4; e++) {
-      const o = alReves ? 3 - e : e, n = this.n;
-      this.pos[n + eje] = q;
-      this.pos[n + u] = o === 1 || o === 2 ? u1 : u0;
-      this.pos[n + w] = o >= 2 ? w1 : w0;
-      this.pos[n + 3] = 0;
-      this.dat[n] = capa; this.dat[n + 1] = cara; this.dat[n + 2] = luz; this.dat[n + 3] = opacidad;
-      this.n += 4;
+      const o = alReves ? 3 - e : e;
+      esquina[u] = o === 1 || o === 2 ? u1 : u0;
+      esquina[w] = o >= 2 ? w1 : w0;
+      const y = esquina[1] + suma;
+      d[l.n++] = esquina[0] | (esquina[2] << 6); d[l.n++] = y; d[l.n++] = aspecto; d[l.n++] = opacidad;
+      if (lista === TAPA) continue;
+      const c = this.caja;
+      if (esquina[0] < c[0]) c[0] = esquina[0];
+      if (y < c[1]) c[1] = y;
+      if (esquina[2] < c[2]) c[2] = esquina[2];
+      if (esquina[0] > c[3]) c[3] = esquina[0];
+      if (y > c[4]) c[4] = y;
+      if (esquina[2] > c[5]) c[5] = esquina[2];
     }
+  }
+  /**
+   * Un bloque oscuro que ocupa lo que aún no se ha cargado bajo la columna, hasta esa altura: sin él, por una cueva
+   * se vería el cielo.
+   */
+  tapar(hasta: number, capa: number): void {
+    const poner = (cara: number, q: number, u1: number, w1: number) => this.cara(cara, q, 0, 0, u1, w1, 0, capa | (cara << 8), 255, TAPA);
+    poner(ARRIBA, hasta, ZONA, ZONA);
+    for (const cara of [0, 1]) poner(cara, cara ? 0 : ZONA, hasta, ZONA);
+    for (const cara of [4, 5]) poner(cara, cara & 1 ? 0 : ZONA, ZONA, hasta);
   }
   copiar(): Caras | null {
-    return this.n ? { posiciones: this.pos.slice(0, this.n), datos: this.dat.slice(0, this.n) } : null;
+    let n = 0;
+    for (const g of GRUPOS) n += this.listas[g].n;
+    if (!n) return null;
+    const datos = new Uint16Array(n), cortes = new Uint32Array(GRUPOS.length + 1);
+    let k = 0;
+    GRUPOS.forEach((cual, g) => {
+      const l = this.listas[cual];
+      cortes[g] = k / 16;
+      datos.set(l.datos.subarray(0, l.n), k);
+      k += l.n;
+    });
+    cortes[GRUPOS.length] = n / 16;
+    return { datos, cortes, caja: this.caja.slice() };
   }
 }
-const opaca = new Lista(), agua = new Lista();
-const mascara = new Int32Array(ZONA * ZONA);
+const esquina = [0, 0, 0];
 
-/** Une las casillas iguales de `mascara` (0 = nada) en rectángulos y la deja vacía. */
+const mascara = new Int32Array(ZONA * ZONA);
+/** Por fila de `mascara`, un bit por casilla con algo. Las demás casillas no se miran. */
+const filas = new Int32Array(ZONA);
+/** Puesto del bit encendido más bajo. */
+const primero = (bits: number): number => 31 - Math.clz32(bits & -bits);
+
+/** Une las casillas iguales en rectángulos y las gasta. */
 function unir(usar: (a: number, b: number, ancho: number, alto: number, clave: number) => void): void {
-  for (let b = 0, m = 0; b < ZONA; b++) {
-    for (let a = 0; a < ZONA;) {
-      const clave = mascara[m];
-      if (!clave) { a++; m++; continue; }
-      let ancho = 1, alto = 1;
-      while (a + ancho < ZONA && mascara[m + ancho] === clave) ancho++;
-      crecer: for (; b + alto < ZONA; alto++) {
-        for (let t = 0; t < ancho; t++) if (mascara[m + t + alto * ZONA] !== clave) break crecer;
-      }
-      for (let f = 0; f < alto; f++) mascara.fill(0, m + f * ZONA, m + f * ZONA + ancho);
-      usar(a, b, ancho, alto, clave);
-      a += ancho; m += ancho;
+  for (let b = 0; b < ZONA; b++) while (filas[b]) {
+    const a = primero(filas[b]), m = a + b * ZONA, clave = mascara[m];
+    let ancho = 1, alto = 1;
+    while (a + ancho < ZONA && (filas[b] >>> (a + ancho)) & 1 && mascara[m + ancho] === clave) ancho++;
+    const tramo = ancho === ZONA ? -1 : ((1 << ancho) - 1) << a;
+    crecer: for (; b + alto < ZONA && (filas[b + alto] & tramo) === tramo; alto++) {
+      for (let t = 0; t < ancho; t++) if (mascara[m + t + alto * ZONA] !== clave) break crecer;
     }
+    for (let f = 0; f < alto; f++) filas[b + f] &= ~tramo;
+    usar(a, b, ancho, alto, clave);
   }
 }
 
@@ -88,71 +140,61 @@ const BRILLA = 4;
 /** Luz provisional, de 0 (muy hondo) a 3 (al aire). La de verdad llega con el día y la noche. */
 const luzA = (hondo: number): number => (hondo <= 0 ? 3 : hondo < 6 ? 2 : hondo < 16 ? 1 : 0);
 
+/** Qué cubos son sólidos y cuáles líquidos, en filas de 32 bits a lo largo de cada uno de los tres ejes. */
+const solidos = new Int32Array(3 * A * ZONA), liquidos = new Int32Array(3 * A * ZONA);
+function apuntarFilas(cubos: Uint16Array, tipo: Uint8Array): boolean {
+  solidos.fill(0); liquidos.fill(0);
+  let hay = false;
+  for (let y = 0, p = 0; y < A; y++) for (let z = 0; z < A; z++) for (let x = 0; x < A; x++, p++) {
+    const t = tipo[cubos[p]];
+    if (!t) continue;
+    hay = true;
+    const f = t === SOLIDO ? solidos : liquidos, i = x - 1, j = y - 1, k = z - 1;
+    const dx = i >>> 0 < ZONA, dy = j >>> 0 < ZONA, dz = k >>> 0 < ZONA;
+    // Índice: eje, plano y fila; el bit va en el eje siguiente, como en Malla.cara.
+    if (dy && dz) f[x * ZONA + k] |= 1 << j;
+    if (dx && dz) f[(A + y) * ZONA + i] |= 1 << k;
+    if (dx && dy) f[(2 * A + z) * ZONA + j] |= 1 << i;
+  }
+  return hay;
+}
+
 /**
- * cubos: dado de 34 de lado con la zona en el centro. suelo: altura del suelo de esas 34 × 34 columnas.
- * y0: altura del primer cubo de la zona.
+ * Añade a `opaca` y `agua` las caras de una zona. cubos: dado de 34 de lado con la zona en el centro.
+ * suelo: altura del suelo de esas 34 × 34 columnas. y0: altura del primer cubo de la zona.
  */
-export function mallarZona(cubos: Uint16Array, suelo: Int16Array, y0: number, t: Tablas): { opaca: Caras | null; agua: Caras | null } {
-  opaca.vaciar(); agua.vaciar();
-  const paso = [1, CAPA, A];
+export function mallarZona(cubos: Uint16Array, suelo: Int16Array, y0: number, t: Tablas, opaca: Malla, agua: Malla): void {
+  if (!apuntarFilas(cubos, t.tipo)) return;
   for (let cara = 0; cara < 6; cara++) {
     const eje = cara >> 1, signo = cara & 1 ? -1 : 1;
-    const pe = paso[eje], pu = paso[(eje + 1) % 3], pw = paso[(eje + 2) % 3], vecino = pe * signo;
+    const pe = PASOS[eje], pu = PASOS[(eje + 1) % 3], pw = PASOS[(eje + 2) % 3], vecino = pe * signo;
     for (let q = 0; q < ZONA; q++) {
-      const base = (q + 1) * pe + pu + pw;
-      let alguna = false;
-      for (let b = 0, m = 0; b < ZONA; b++) {
-        for (let a = 0, p = base + b * pw; a < ZONA; a++, p += pu, m++) {
-          const yo = cubos[p], tipo = t.tipo[yo];
-          if (!tipo) continue;
-          const otro = t.tipo[cubos[p + vecino]];
-          if (tipo === LIQUIDO ? otro !== 0 : otro === SOLIDO) continue;
-          const v = p + vecino, y = ((v / CAPA) | 0) - 1 + y0, hondo = suelo[v % CAPA] - y;
-          // capa + 1 para que nunca sea 0; el líquido, en negativo.
-          const luz = t.brilla[yo] ? BRILLA : luzA(hondo);
-          const clave = (t.capas[yo * 6 + cara] + 1) | (luz << 9) | (t.opacidad[yo] << 12);
-          mascara[m] = tipo === LIQUIDO ? -clave : clave;
-          alguna = true;
+      const base = (q + 1) * pe + pu + pw, yo = (eje * A + q + 1) * ZONA, otro = yo + signo * ZONA;
+      let alguna = 0;
+      for (let b = 0; b < ZONA; b++) {
+        const macizo = solidos[otro + b], liquido = liquidos[yo + b] & ~(macizo | liquidos[otro + b]);
+        let quedan = filas[b] = (solidos[yo + b] & ~macizo) | liquido;
+        alguna |= quedan;
+        for (; quedan; quedan &= quedan - 1) {
+          const a = primero(quedan), p = base + b * pw + a * pu, n = cubos[p], v = p + vecino;
+          const y = ((v / CAPA) | 0) - 1 + y0, luz = t.brilla[n] ? BRILLA : luzA(suelo[v % CAPA] - y);
+          // Los 16 bits de abajo van tal cual al vértice.
+          mascara[a + b * ZONA] = t.capas[n * 6 + cara] | (cara << 8) | (luz << 11) | (t.opacidad[n] << 16) | ((liquido >>> a) & 1) << 24;
         }
       }
       if (!alguna) continue;
       const plano = q + (signo > 0 ? 1 : 0);
-      unir((a, b, ancho, alto, con) => {
-        const clave = Math.abs(con);
-        (con < 0 ? agua : opaca).cara(cara, plano, a, b, a + ancho, b + alto, (clave & 511) - 1, (clave >> 9) & 7, clave >> 12);
+      unir((a, b, ancho, alto, clave) => {
+        (clave >> 24 ? agua : opaca).cara(cara, plano, a, b, a + ancho, b + alto, y0, clave & 0xffff, (clave >> 16) & 255);
       });
     }
   }
-  return { opaca: opaca.copiar(), agua: agua.copiar() };
 }
+/** Lo que cambia el índice al avanzar un cubo en cada eje. */
+const PASOS = [1, CAPA, A];
 
 /** Relieve de 34 × 34 columnas separadas `paso` cubos. */
 export interface Relieve { alturas: Int16Array; bloques: Uint16Array; agua: Int16Array }
 export const nuevoRelieve = (n = CAPA): Relieve => ({
   alturas: new Int16Array(n), bloques: new Uint16Array(n), agua: new Int16Array(n),
 });
-
-/** Une las caras de varias zonas de una columna en una sola malla, con la altura contada desde el fondo del mundo. */
-export function juntar(partes: { caras: Caras | null; y0: number }[]): Caras | null {
-  const hay = partes.filter((p) => p.caras), n = hay.reduce((s, p) => s + p.caras!.posiciones.length, 0);
-  if (!n) return null;
-  const r: Caras = { posiciones: new Int16Array(n), datos: new Uint8Array(n) };
-  let k = 0;
-  for (const { caras, y0 } of hay) {
-    r.posiciones.set(caras!.posiciones, k);
-    r.datos.set(caras!.datos, k);
-    for (let i = k + 1; i < k + caras!.posiciones.length; i += 4) r.posiciones[i] += y0;
-    k += caras!.posiciones.length;
-  }
-  return r;
-}
-
-/** Caras del bloque oscuro que ocupa lo que aún no se ha cargado bajo una columna: sin él, por una cueva se vería el cielo. */
-export const CARAS_TAPA = 5;
-export function tapa(hasta: number, capa: number): Caras {
-  opaca.vaciar();
-  opaca.cara(ARRIBA, hasta, 0, 0, ZONA, ZONA, capa, 0, 255);
-  for (const cara of [0, 1]) opaca.cara(cara, cara ? 0 : ZONA, 0, 0, hasta, ZONA, capa, 0, 255);
-  for (const cara of [4, 5]) opaca.cara(cara, cara & 1 ? 0 : ZONA, 0, 0, ZONA, hasta, capa, 0, 255);
-  return opaca.copiar()!;
-}
