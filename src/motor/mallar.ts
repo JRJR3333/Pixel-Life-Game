@@ -11,7 +11,7 @@ const A = CON_MARGEN, CAPA = A * A;
 /**
  * Lo que se dibuja, ordenado por hacia dónde mira cada cara: así, de lo lejano se salta lo que da la espalda.
  * datos: cuatro vértices por cara y cuatro números por vértice (8 bytes): x + z * 64, y desde el fondo del mundo,
- * capa + cara * 256 + luz * 2048, y opacidad.
+ * capa + cara * 1024 + luz * 8192, y opacidad.
  */
 export interface Caras {
   datos: Uint16Array;
@@ -31,18 +31,20 @@ const TAPA = 6;
 const GRUPOS = [TAPA, 0, 4, 2, 3, 1, 5, TAPA];
 
 /** Lo que hace falta de cada número de bloque para dibujarlo, en listas para ir rápido. */
-export interface Tablas { tipo: Uint8Array; capas: Uint8Array; opacidad: Uint8Array; brilla: Uint8Array }
+export interface Tablas { tipo: Uint8Array; capas: Uint16Array; opacidad: Uint8Array; brilla: Uint8Array }
 const SOLIDO = 1, LIQUIDO = 2;
+/** Las que caben en un vértice: 10 bits. */
+export const CAPAS_MAXIMAS = 1024;
 
 export function crearTablas(bloques: readonly Bloque[], aspectoDe: (id: string) => Aspecto): Tablas {
-  const tipo = new Uint8Array(bloques.length), capas = new Uint8Array(bloques.length * 6);
+  const tipo = new Uint8Array(bloques.length), capas = new Uint16Array(bloques.length * 6);
   const opacidad = new Uint8Array(bloques.length), brilla = new Uint8Array(bloques.length);
   bloques.forEach((b, n) => {
     if (b.estado !== Estado.solido && b.estado !== Estado.liquido) return;
     tipo[n] = b.estado === Estado.solido ? SOLIDO : LIQUIDO;
     const a = aspectoDe(b.aspecto);
     for (const c of [a.arriba, a.lados, a.abajo]) {
-      if (!Number.isInteger(c) || c < 0 || c > 255) throw new Error(`Aspecto ${b.aspecto}: la capa ${c} no vale`);
+      if (!Number.isInteger(c) || c < 0 || c >= CAPAS_MAXIMAS) throw new Error(`Aspecto ${b.aspecto}: la capa ${c} no vale`);
     }
     capas.set([a.lados, a.lados, a.arriba, a.abajo, a.lados, a.lados], n * 6);
     opacidad[n] = Math.round(a.opacidad * 255);
@@ -91,7 +93,7 @@ export class Malla {
    * se vería el cielo.
    */
   tapar(hasta: number, capa: number): void {
-    const poner = (cara: number, q: number, u1: number, w1: number) => this.cara(cara, q, 0, 0, u1, w1, 0, capa | (cara << 8), 255, TAPA);
+    const poner = (cara: number, q: number, u1: number, w1: number) => this.cara(cara, q, 0, 0, u1, w1, 0, capa | (cara << 10), 255, TAPA);
     poner(ARRIBA, hasta, ZONA, ZONA);
     for (const cara of [0, 1]) poner(cara, cara ? 0 : ZONA, hasta, ZONA);
     for (const cara of [4, 5]) poner(cara, cara & 1 ? 0 : ZONA, ZONA, hasta);
@@ -179,7 +181,7 @@ export function mallarZona(cubos: Uint16Array, suelo: Int16Array, y0: number, t:
           const a = primero(quedan), p = base + b * pw + a * pu, n = cubos[p], v = p + vecino;
           const y = ((v / CAPA) | 0) - 1 + y0, luz = t.brilla[n] ? BRILLA : luzA(suelo[v % CAPA] - y);
           // Los 16 bits de abajo van tal cual al vértice.
-          mascara[a + b * ZONA] = t.capas[n * 6 + cara] | (cara << 8) | (luz << 11) | (t.opacidad[n] << 16) | ((liquido >>> a) & 1) << 24;
+          mascara[a + b * ZONA] = t.capas[n * 6 + cara] | (cara << 10) | (luz << 13) | (t.opacidad[n] << 16) | ((liquido >>> a) & 1) << 24;
         }
       }
       if (!alguna) continue;

@@ -57,10 +57,10 @@ varying vec2 vTex;
 flat varying vec3 vDato;
 varying vec3 vHaciaCubo;
 const vec3 NORMALES[6] = vec3[6](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1));`)
-      .replace('#include <beginnormal_vertex>', 'int cara = int(dato.z >> 8) & 7;\nvec3 objectNormal = NORMALES[cara];')
+      .replace('#include <beginnormal_vertex>', 'int cara = int(dato.z >> 10) & 7;\nvec3 objectNormal = NORMALES[cara];')
       .replace('#include <begin_vertex>', `vec3 transformed = cuboDe();
 vTex = (cara < 2 ? transformed.zy : cara < 4 ? transformed.xz : transformed.xy) / 4.0;
-vDato = vec3(dato.z & 255u, dato.z >> 11, float(dato.w) / 255.0);
+vDato = vec3(dato.z & 1023u, dato.z >> 13, float(dato.w) / 255.0);
 ${agua ? 'if (cara == 2) transformed.y -= 0.2;' : ''}`);
     // Niebla en cilindro alrededor de la cámara: con la de serie, lo de los lados de la pantalla se corta sin haberse tapado.
     s.vertexShader = s.vertexShader.replace('#include <fog_vertex>', `vec3 hastaCamara = (modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition;

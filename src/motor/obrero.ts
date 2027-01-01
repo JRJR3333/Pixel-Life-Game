@@ -24,7 +24,7 @@ export type DelObrero = Entrega | EntregaMapa;
 
 const cubos = new Uint16Array(CON_MARGEN ** 3), suelo = nuevoRelieve(), copas = nuevoRelieve();
 const tablas = crearTablas(BLOQUES, aspectoDe);
-if (BLOQUES.length > 256) throw new Error('Los cubos se guardan en un byte: no caben más de 256 bloques');
+if (BLOQUES.length > 1 << 16) throw new Error('Cada bloque es un número de dos bytes: no caben más de 65.536');
 const CAPA_TAPA = aspectoDe(BLOQUES.find((b) => b.id === 'piedra')!.aspecto).lados;
 
 const opaca = new Malla(), agua = new Malla();

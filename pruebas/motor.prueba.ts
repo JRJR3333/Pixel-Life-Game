@@ -30,7 +30,7 @@ function superficie(c: Caras | null): number {
   if (c) for (let n = 0; n < c.cortes[8]; n++) {
     const u = [0, 1, 2].map((i) => esquina(c, n, 1, i) - esquina(c, n, 0, i)), v = [0, 1, 2].map((i) => esquina(c, n, 3, i) - esquina(c, n, 0, i));
     const normal: number[] = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    const cara: number = (c.datos[n * 16 + 2] >> 8) & 7, grupo: number = [...c.cortes].filter((k) => k <= n).length - 1;
+    const cara: number = (c.datos[n * 16 + 2] >> 10) & 7, grupo: number = [...c.cortes].filter((k) => k <= n).length - 1;
     assert.equal(Math.sign(normal[cara >> 1]), cara & 1 ? -1 : 1);
     assert.ok(([[0, 1, 2, 4, 5], [0], [4], [2], [3], [1], [5], [0, 1, 2, 4, 5]][grupo]).includes(cara));
     total += Math.abs(normal[cara >> 1]);
@@ -65,6 +65,17 @@ test('se pintan todas las caras visibles y ninguna más', () => {
   assert.equal(superficie(m.agua), agua);
 });
 
+test('caben más de 256 bloques y texturas', () => {
+  const muchos = Array.from({ length: 900 }, (_, i) => bloque(`b${i}`, i ? Estado.solido : Estado.aire));
+  const t = crearTablas(muchos, (id) => ({ arriba: Number(id.slice(1)), lados: 1023, abajo: 0, opacidad: 1, brillo: 1, colorMapa: 0 }));
+  const cubos = new Uint16Array(A ** 3), m = new Malla();
+  cubos[5 + A * (5 + A * 5)] = 899;
+  mallarZona(cubos, new Int16Array(A * A), 0, t, m, new Malla());
+  const { datos } = m.copiar()!;
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map((c) => datos[c * 16 + 2]), [[1023, 0], [1023, 4], [899, 2], [0, 3], [1023, 1], [1023, 5]].map(([capa, cara]) => capa | (cara << 10) | (4 << 13)));
+  assert.throws(() => crearTablas(muchos, () => ({ arriba: 1024, lados: 0, abajo: 0, opacidad: 1, brillo: 0, colorMapa: 0 })), /capa 1024/);
+});
+
 test('un llano es una sola cara, y sus bordes no se pintan', () => {
   const cubos = new Uint16Array(A ** 3).fill(1, 0, A * A * 11); // suelo en y = 10
   const { opaca } = mallar(cubos, 10);
@@ -89,19 +100,19 @@ test('una columna junta sus zonas a su altura y tapa lo que falta debajo', () =>
 test('una zona empaquetada dice lo mismo que sus cubos, también al cambiarlos', () => {
   let s = 5;
   const azar = (n: number) => (s = (s * 48271) % 2147483647) % n, N = ZONA ** 3;
-  for (const distintos of [1, 2, 3, 9, 40, 256]) {
-    const cubos = Uint8Array.from({ length: N }, () => azar(distintos)), hecha = empaquetarZona(cubos, ZONA, 0, 0, 0);
+  for (const distintos of [1, 2, 3, 9, 40, 256, 5000]) {
+    const cubos = Uint16Array.from({ length: N }, () => azar(distintos)), hecha = empaquetarZona(cubos, ZONA, 0, 0, 0);
     assert.equal(typeof hecha === 'number', distintos === 1);
     const zona: Zona = typeof hecha === 'number' ? zonaLisa(hecha) : hecha;
     const iguales = () => { for (let i = 0; i < N; i++) if (leerZona(zona, i & 31, i >> 10, (i >> 5) & 31) !== cubos[i]) return false; return true; };
     assert.ok(iguales());
     for (let k = 0; k < 20000; k++) {
-      const i = azar(N), b = azar(k % 3 ? distintos : 256);
+      const i = azar(N), b = azar(k % 3 ? distintos : 1 << 16);
       cubos[i] = b;
       ponerEnZona(zona, i & 31, i >> 10, (i >> 5) & 31, b);
     }
     assert.ok(iguales());
-    assert.ok(bytesDe(zona) < N * 2.5); // el sitio que deja un dado al crecer está acotado
+    assert.ok(bytesDe(zona) < N * 4); // el sitio que deja un dado al crecer está acotado
   }
 });
 
