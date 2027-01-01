@@ -49,7 +49,7 @@ const ESTILO = `${ESTILO_LETRAS}
 .in-hacer{flex:none;width:176px;display:grid;gap:6px;align-content:start}
 .in-hacer .in-b{height:38px;font-size:16px}.in-hacer .in-b:first-child{height:52px;font-size:22px}
 .in input[type=range]{flex:1;height:44px;accent-color:var(--acento);touch-action:pan-x}
-.in input[type=checkbox]{width:28px;height:28px;accent-color:var(--acento)}
+.in input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:56px;height:30px;margin:0;border-radius:var(--radio);background:linear-gradient(var(--tintaH),var(--tintaH)) 4px 50%/22px 22px no-repeat var(--hueco)}.in input[type=checkbox]:checked{background-color:var(--acento);background-position:30px 50%}
 .in-dice{min-height:20px;font-size:16px}
 .in-abre{position:absolute;left:0;right:0;bottom:calc(8% + env(safe-area-inset-bottom));text-align:center;color:#fff;font-size:22px;text-shadow:0 2px 3px #000a}
 .in-tubo{width:min(360px,60%);height:16px;margin:10px auto 0;padding:3px;background:#0009;box-shadow:0 0 0 2px var(--filo);border-radius:var(--radio)}.in-tubo i{display:block;height:100%;background:var(--acento)}
@@ -167,7 +167,7 @@ export function crearInicio({ raiz, mundos }: OpcionesInicio): Inicio {
         ['Cambiar nombre', () => preguntar(hacer, 'Nombre nuevo', m.nombre, 'Cambiar', (v) => mundos.renombrar(m.id, v))],
         ['Duplicar', () => void cambiar(async () => { elegido = (await mundos.duplicar(m.id)).id; })],
         ['Guardar copia', () => void cambiar(async () => { await descargar(await mundos.sacar(m.id), m.nombre); })],
-        ['Borrar', () => preguntar(hacer, `¿Borrar «${m.nombre}» para siempre?`, null, 'Sí, borrar', async () => { await mundos.borrar(m.id); elegido = ''; })],
+        ['Borrar', () => preguntar(hacer, `¿Borrar «${m.nombre}» para siempre? Si dudas, guarda antes una copia.`, null, 'Sí, borrar', async () => { await mundos.borrar(m.id); elegido = ''; })],
       ] : [];
       acciones.forEach(([nombre, f], i) => { boton(hacer, nombre, f, !i).disabled = !i && !!m?.ajeno; });
     },
@@ -218,7 +218,7 @@ export function crearInicio({ raiz, mundos }: OpcionesInicio): Inicio {
   function preguntar(donde: HTMLElement, pregunta: string, valor: string | null, si: string, hacer: (v: string) => Promise<void>): void {
     donde.replaceChildren();
     let v = valor ?? '';
-    if (valor === null) nodo(donde, 'p', '', pregunta).style.cssText = 'overflow-wrap:anywhere;max-height:110px;overflow:hidden';
+    if (valor === null) nodo(donde, 'p', '', pregunta).style.cssText = 'overflow-wrap:anywhere;max-height:150px;overflow:hidden';
     else campo(donde, pregunta, valor, '', (x) => { v = x; }).focus();
     const dos = nodo(donde, 'div', '');
     dos.style.cssText = 'display:grid;gap:6px';

@@ -99,7 +99,7 @@ export const PIELES: readonly Piel[] = [
       canto: 'inset 0 5px 0 #ffffff2e,inset 0 -7px 0 #0005',
       cantoP: 'inset 0 6px 0 #ffffff22,inset 0 -8px 0 #0006',
     },
-    panel: piedra('#5b534c', '#453e39', '#6b625a'), boton: piedra('#857a6d', '#695f54', '#998d7e'), principal: piedra('#a8452b', '#853420', '#bd5a3a'), get adorno() { return pintar(PINTURA, () => '#c4553a'); },
+    panel: piedra('#5b534c', '#453e39', '#6b625a'), boton: piedra('#857a6d', '#695f54', '#998d7e'), principal: piedra('#a8452b', '#853420', '#bd5a3a'), get adorno() { return pintar(PINTURA, (l) => (/[. ]/.test(l) ? undefined : '#c4553a')); },
   },
   { // aldeas
     valores: {
