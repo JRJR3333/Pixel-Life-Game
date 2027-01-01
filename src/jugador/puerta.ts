@@ -77,7 +77,7 @@ export function crearJugador(op: OpcionesJugador): Jugador {
   enEscena.add(figura.grupo);
   let tactil = matchMedia('(pointer: coarse)').matches;
   let jugando = false, vertical = false, aceptaVertical = false;
-  let panel: 'mapa' | 'cuaderno' | 'pruebas' | null = null; // el que tapa el juego, además de la pausa
+  let panel: 'mapa' | 'cuaderno' | 'pruebas' | 'ajustes' | null = null; // el que tapa el juego, además de la pausa
   let recolocar = false; // ha aparecido en un sitio que puede no haber cargado
   const ajustes = cargarAjustes();
 
@@ -89,14 +89,15 @@ export function crearJugador(op: OpcionesJugador): Jugador {
   let vistas: readonly Vista[] = [];
 
   const pintar = () => {
-    interfaz.mostrar(jugando, tactil, vertical, panel !== null);
+    // Al fabricar, los controles se siguen viendo alrededor del panel, que es quien recibe los toques.
+    const controles = jugando || (panel === 'cuaderno' && !vertical);
+    interfaz.mostrar(jugando, controles, tactil, vertical, panel);
     if (mapa) mapa.panel.hidden = panel !== 'mapa' || vertical;
-    mapa?.mostrar(jugando, tactil);
     interfaz.raiz.classList.toggle('ju-con-dedos', tactil);
-    pantalla.raiz.hidden = !jugando || !tactil;
-    if (trabajo) trabajo.barra.raiz.hidden = !jugando;
+    pantalla.raiz.hidden = !controles || !tactil;
+    if (trabajo) trabajo.barra.raiz.hidden = !controles;
     if (pruebas) pruebas.panel.hidden = panel !== 'pruebas' || vertical;
-    vivir?.mostrar(jugando, panel === 'cuaderno' && !vertical);
+    vivir?.mostrar(controles, panel === 'cuaderno' && !vertical);
   };
   const ponerJugando = (si: boolean) => {
     jugando = si && !vertical;
@@ -117,6 +118,10 @@ export function crearJugador(op: OpcionesJugador): Jugador {
     panel = 'mapa';
     ponerJugando(false);
     mapa.abrir();
+  };
+  const abrirAjustes = () => {
+    panel = 'ajustes';
+    if (jugando) ponerJugando(false); else pintar();
   };
   const abrirBolsa = () => { if (vivir && jugando) vivir.abrirBolsa(); };
   const ir = (p: Punto, giro?: number) => {
@@ -148,14 +153,14 @@ export function crearJugador(op: OpcionesJugador): Jugador {
   const vista = () => {
     camara.tercera = ajustes.tercera = !camara.tercera;
     guardarAjustes(ajustes);
+    interfaz.alDia();
   };
   const usado = (esTactil: boolean) => {
     if (esTactil === tactil) return;
     tactil = esTactil;
     medir();
   };
-  const avisos = { vista, mapa: abrirMapa, bolsa: abrirBolsa, pausa, usado, hueco: (n: number, sumar: boolean) => mochila.elegir(sumar ? mochila.elegido + n : n),
-    toque: (x: number, y: number) => { if (mapa?.contiene(x, y)) abrirMapa(); } };
+  const avisos = { vista, mapa: abrirMapa, bolsa: abrirBolsa, pausa, usado, hueco: (n: number, sumar: boolean) => mochila.elegir(sumar ? mochila.elegido + n : n) };
 
   const mochila = new Mochila(), recuerdo = new Recuerdo('mochila', op.nacimiento);
   const existe = (id: string) => BLOQUES.some((b) => b.id === id) || !!op.utiles?.some((u) => u.id === id);
@@ -167,9 +172,11 @@ export function crearJugador(op: OpcionesJugador): Jugador {
   op.interfaz.append(marco);
   const interfaz = new Interfaz(marco, ajustes, {
     bolsa: op.entorno && op.cubos ? abrirBolsa : undefined,
+    mapa: op.relieve ? abrirMapa : undefined,
     pruebas: op.entorno?.trucos && op.cubos ? abrirPruebas : undefined,
     seguir,
     pausa,
+    ajustes: abrirAjustes,
     vista,
     enVertical: () => { aceptaVertical = true; medir(); },
     cambio: () => { mandos.sensibilidad = ajustes.sensibilidad; guardarAjustes(ajustes); },
@@ -178,7 +185,7 @@ export function crearJugador(op: OpcionesJugador): Jugador {
   interfaz.raiz.prepend(pantalla.raiz); // debajo de los botones de arriba y de los menús
 
   const mapa = op.relieve ? new Minimapa(interfaz.raiz, op.relieve, op.nacimiento, ajustes, {
-    abrir: abrirMapa, cerrar: seguir, cambio: () => guardarAjustes(ajustes),
+    cerrar: seguir, cambio: () => guardarAjustes(ajustes),
   }) : null;
 
   const cuadro = (id: string): HTMLElement => {
@@ -204,9 +211,10 @@ export function crearJugador(op: OpcionesJugador): Jugador {
     const marca = new Marca(), colores = coloresDeBloques().bloques;
     const color = (id: string) => colores[BLOQUES.findIndex((b) => b.id === id)] ?? 0x8a949c;
     const esBloque = (id: string) => BLOQUES.some((b) => b.id === id);
-    const barra = new Barra(interfaz.raiz, mochila, color, op.icono);
+    const barra = new Barra(interfaz.raiz, mochila, color, op.icono, vivir ? abrirBolsa : undefined);
     pantalla.raiz.after(barra.raiz); // encima del joystick y debajo de los menús
     enEscena.add(marca.grupo);
+    let mano = -1; // versión de la mochila que enseñan los botones
     return {
       manos, barra,
       avanzar(dt: number) {
@@ -220,6 +228,10 @@ export function crearJugador(op: OpcionesJugador): Jugador {
         marca.colocar(a && !manos.ocupadas ? a.cubo : null, manos.roto, hueco, lleva ? color(lleva.id) : 0);
         if (manos.llena) { manos.llena = false; barra.avisar('Mochila llena'); }
         barra.pintar();
+        if (mano !== mochila.version) {
+          mano = mochila.version;
+          pantalla.ponerMano(lleva && op.icono && op.utiles?.some((u) => u.id === lleva.id) ? op.icono(lleva.id) : null, !!lleva && esBloque(lleva.id));
+        }
       },
       destruir() { marca.destruir(); barra.destruir(); },
     };

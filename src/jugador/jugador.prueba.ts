@@ -237,7 +237,7 @@ test('la mochila junta los iguales, abre otro hueco al llenarse y avisa si no ca
   const m = new Mochila(), total = m.ficha.huecos * m.ficha.porHueco;
   for (let i = 0; i < total; i++) assert.ok(m.guardar('tierra'));
   assert.ok(!m.guardar('tierra') && m.huecos.every((h) => h?.cantidad === m.ficha.porHueco));
-  m.elegir(-1); assert.equal(m.elegido, m.ficha.huecos - 1);
+  m.elegir(-1); assert.equal(m.elegido, m.ficha.rapidos - 1);
   m.elegir(m.elegido + 1); assert.equal(m.elegido, 0);
 });
 

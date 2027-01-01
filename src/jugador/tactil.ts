@@ -1,9 +1,11 @@
-// Pantalla táctil: joystick a la izquierda, botones a la derecha y mirar arrastrando en lo demás.
+// Pantalla táctil: joystick a la izquierda, acciones a la derecha y mirar arrastrando en lo demás.
 import { FICHA_CONTROLES, leerFicha } from './fichas.ts';
+import { icono, type Icono } from './iconos.ts';
 import type { Accion } from './manos.ts';
 import { DobleToque, type Avisos, type Mandos } from './mandos.ts';
 
-const TOQUE_MS = 300, TOQUE_PUNTOS = 10;
+/** Dibujo de cada cosa que puede ofrecer el botón de acción. */
+const DIBUJOS: Record<string, Icono> = { Comer: 'comer', Beber: 'agua' };
 
 export class Tactil {
   readonly raiz: HTMLElement;
@@ -13,14 +15,19 @@ export class Tactil {
   private readonly palanca: HTMLElement;
   private readonly agachar: HTMLElement;
   private readonly usar: HTMLButtonElement;
+  private readonly correr: HTMLElement;
+  private readonly lleva: HTMLElement | null = null;
+  private readonly poner: HTMLElement | null = null;
+  private uso = '';
   private readonly mandos: Mandos;
   private readonly fin = new AbortController();
   private readonly doble = new DobleToque(this.ficha.dobleToqueDedo);
   private dedoAndar = -1;
   private corre = false;
+  /** Con su botón se corre hasta soltar el joystick o volver a tocarlo. */
+  private corriendo = false;
   private centroX = 0;
   private centroY = 0;
-  private empezo = 0;
   private dedoMirar = -1;
   private x = 0;
   private y = 0;
@@ -35,13 +42,18 @@ export class Tactil {
     const r = this.ficha.radioJoystick;
     this.base.style.width = this.base.style.height = `${r * 2}px`;
 
-    const saltar = boton(this.raiz, 'ju-saltar', 'Saltar');
-    this.agachar = boton(this.raiz, 'ju-agachar', 'Agachar');
+    const saltar = this.mando('ju-saltar', 'Saltar', 'saltar');
+    this.correr = this.mando('ju-correr', 'Correr', 'correr');
+    this.agachar = this.mando('ju-agachar', 'Agachar', 'agachar');
     if (conManos) {
-      this.botonDeMano('ju-romper', 'Romper', mandos.romper);
-      this.botonDeMano('ju-poner', 'Poner', mandos.poner);
+      const romper = this.botonDeMano('ju-mando ju-romper', mandos.romper);
+      romper.setAttribute('aria-label', 'Golpear y romper');
+      this.lleva = nodo(romper, 'span', 'ju-lleva');
+      this.poner = this.botonDeMano('ju-accion ju-poner', mandos.poner);
+      this.poner.append(icono('poner'), 'Poner');
+      this.ponerMano(null, false);
     }
-    this.usar = this.botonDeMano('ju-usar', 'Usar', mandos.usar);
+    this.usar = this.botonDeMano('ju-accion ju-usar', mandos.usar);
     this.usar.hidden = true;
     const signal = this.fin.signal;
     // Sin esto, Safari toma el doble toque por selección de texto y saca su lupa encima del juego.
@@ -62,17 +74,12 @@ export class Tactil {
       this.corre = this.doble.toque(ev.timeStamp);
       // El joystick aparece donde cae el pulgar.
       this.centroX = ev.clientX; this.centroY = ev.clientY;
-      this.empezo = ev.timeStamp;
       const c = this.raiz.getBoundingClientRect();
       Object.assign(this.base.style, { left: `${ev.clientX - c.left - r}px`, top: `${ev.clientY - c.top - r}px`, bottom: 'auto' });
     }, { signal });
     zona.addEventListener('pointermove', (ev) => { if (ev.pointerId === this.dedoAndar) this.andar(ev.clientX, ev.clientY); }, { signal });
     alSoltar(zona, (ev) => {
-      if (ev.pointerId !== this.dedoAndar) return;
-      this.soltarAndar();
-      // Un toque corto y quieto no es andar: puede ser para el minimapa, que está debajo del pulgar.
-      const quieto = Math.hypot(ev.clientX - this.centroX, ev.clientY - this.centroY) < TOQUE_PUNTOS;
-      if (ev.type === 'pointerup' && quieto && ev.timeStamp - this.empezo < TOQUE_MS) avisos.toque(ev.clientX, ev.clientY);
+      if (ev.pointerId === this.dedoAndar) this.soltarAndar();
     });
 
     mirar.addEventListener('pointerdown', (ev) => {
@@ -97,17 +104,38 @@ export class Tactil {
     alSoltar(saltar, () => { saltar.classList.remove('ju-pulsado'); mandos.quiere.saltar = false; });
     // Agacharse se queda puesto: mantenerlo ocuparía el pulgar que anda.
     this.agachar.addEventListener('pointerdown', () => this.ponerAgachar(!mandos.quiere.agachar), { signal });
+    this.correr.addEventListener('pointerdown', () => {
+      this.corriendo = !(this.corriendo || this.corre);
+      this.corre = false;
+      this.pedirCorrer();
+    }, { signal });
   }
 
-  /** El botón Usar solo está cuando hay algo que hacer, y dice qué. */
+  private mando(clase: string, nombre: string, cual: Icono): HTMLButtonElement {
+    const b = boton(this.raiz, `ju-mando ${clase}`, '');
+    b.append(icono(cual));
+    b.setAttribute('aria-label', nombre);
+    return b;
+  }
+
+  /** dibujo: el útil que lleva, para el botón de golpear; null si va a mano. bloque: lleva algo que se puede poner. */
+  ponerMano(dibujo: HTMLElement | null, bloque: boolean): void {
+    this.lleva?.replaceChildren(dibujo ?? icono('golpe'));
+    if (this.poner) this.poner.hidden = !bloque;
+  }
+
+  /** El botón de acción solo está cuando hay algo que hacer, y dice qué. */
   ponerUso(texto: string): void {
+    if (texto === this.uso) return;
+    this.uso = texto;
     this.usar.hidden = !texto;
-    if (texto && this.usar.textContent !== texto) this.usar.textContent = texto;
+    if (texto) this.usar.replaceChildren(icono(DIBUJOS[texto] ?? 'mano'), texto);
   }
 
-  private ponerCorrer(si: boolean): void {
-    this.mandos.quiere.correr = si;
-    this.base.classList.toggle('ju-pulsado', si);
+  private pedirCorrer(): void {
+    const q = this.mandos.quiere;
+    q.correr = (this.corre || this.corriendo) && q.adelante >= this.ficha.correrDesde;
+    this.correr.classList.toggle('ju-pulsado', this.corriendo || q.correr);
   }
 
   private ponerAgachar(si: boolean): void {
@@ -116,8 +144,8 @@ export class Tactil {
   }
 
   /** Botón que se puede dejar apretado y arrastrar para mirar a la vez, con el mismo pulgar. */
-  private botonDeMano(clase: string, texto: string, accion: Accion): HTMLButtonElement {
-    const b = boton(this.raiz, clase, texto), signal = this.fin.signal;
+  private botonDeMano(clase: string, accion: Accion): HTMLButtonElement {
+    const b = boton(this.raiz, clase, ''), signal = this.fin.signal;
     let dedo = -1, x = 0, y = 0;
     b.addEventListener('pointerdown', (ev) => {
       if (dedo !== -1) return;
@@ -150,15 +178,15 @@ export class Tactil {
     const k = fuerza <= f.zonaMuerta ? 0 : (fuerza - f.zonaMuerta) / (1 - f.zonaMuerta) / fuerza;
     q.lado = dx * k;
     q.adelante = -dy * k;
-    this.ponerCorrer(this.corre && q.adelante >= f.correrDesde);
+    this.pedirCorrer();
   }
 
   private soltarAndar(): void {
     this.dedoAndar = -1;
-    this.corre = false;
+    this.corre = this.corriendo = false;
     const q = this.mandos.quiere;
     q.adelante = q.lado = 0;
-    this.ponerCorrer(false);
+    this.pedirCorrer();
     this.palanca.style.transform = '';
     this.base.style.left = this.base.style.top = this.base.style.bottom = '';
   }

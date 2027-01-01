@@ -14,8 +14,15 @@ export class Mochila {
   get enMano(): Hueco | null { return this.huecos[this.elegido]; }
 
   elegir(n: number): void {
-    const total = this.huecos.length;
+    const total = Math.min(this.ficha.rapidos, this.huecos.length);
     this.elegido = ((n % total) + total) % total;
+    this.version++;
+  }
+
+  /** Cambia lo que lleva en la mano por lo que hay en otro hueco. */
+  traer(n: number): void {
+    if (!(n in this.huecos)) return;
+    [this.huecos[n], this.huecos[this.elegido]] = [this.huecos[this.elegido], this.huecos[n]];
     this.version++;
   }
 

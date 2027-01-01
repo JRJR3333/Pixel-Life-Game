@@ -63,7 +63,7 @@ export class Teclado {
   private tecla(ev: KeyboardEvent, baja: boolean): void {
     if (!this.activo) return;
     if (baja && ev.code === 'Escape') { this.avisos.pausa(); return; }
-    const numero = /^Digit([1-9])$/.exec(ev.code);
+    const numero = /^Digit([1-8])$/.exec(ev.code);
     if (baja && numero && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { this.avisos.hueco(Number(numero[1]) - 1, false); return; }
     const accion = this.accionDe.get(ev.code);
     if (!accion || (baja && (ev.ctrlKey || ev.metaKey || ev.altKey))) return;
