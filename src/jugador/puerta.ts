@@ -1,6 +1,6 @@
 // Puerta del área 3: es lo único que las demás áreas usan de esta carpeta.
 import { Group, type Object3D, type PerspectiveCamera } from 'three';
-import { CUBO, type Cubos, type Datos, type Entorno, type EstadoEn, type Punto, type Truco, type Util, type Vista } from '../comun/puerta.ts';
+import { CUBO, type Cubos, type Datos, type DeMundo, type Entorno, type EstadoEn, type Punto, type Truco, type Util, type Vista } from '../comun/puerta.ts';
 import { cargarAjustes, guardarAjustes } from './ajustes.ts';
 import { Barra } from './barra.ts';
 import { Camara } from './camara.ts';
@@ -23,7 +23,10 @@ import { PanelPruebas } from './pruebas.ts';
 import { enSuelo, trucosDeJugador } from './trucos.ts';
 import { Vivir } from './vivir.ts';
 
-export interface OpcionesJugador {
+export { crearInicio } from './inicio.ts';
+
+/** mundo, modo y salir: cuando se viene de la pantalla de inicio. */
+export interface OpcionesJugador extends Partial<DeMundo> {
   estadoEn: EstadoEn;
   /** Donde se pinta el juego; recibe el ratón. */
   lienzo: HTMLElement;
@@ -65,6 +68,7 @@ export interface Jugador {
 }
 
 const MAX_PASOS = 6; // tras un tirón se pierde tiempo, no se acumula trabajo
+const MUNDO_PRIMERO = 'pixel-life/1'; // el único que puede tener cosas de antes de haber varios
 const FONDO = -20; // m: por debajo se ha caído del mundo
 
 export function crearJugador(op: OpcionesJugador): Jugador {
@@ -123,6 +127,12 @@ export function crearJugador(op: OpcionesJugador): Jugador {
     panel = 'ajustes';
     if (jugando) ponerJugando(false); else pintar();
   };
+  /** En creativo, dos toques en Saltar. */
+  const volar = () => {
+    if (!creativo || !jugando) return;
+    cuerpo.vuela = !cuerpo.vuela;
+    if (!cuerpo.vuela) recolocar = true;
+  };
   const abrirBolsa = () => { if (vivir && jugando) vivir.abrirBolsa(); };
   const ir = (p: Punto, giro?: number) => {
     colocar(p);
@@ -160,12 +170,15 @@ export function crearJugador(op: OpcionesJugador): Jugador {
     tactil = esTactil;
     medir();
   };
-  const avisos = { vista, mapa: abrirMapa, bolsa: abrirBolsa, pausa, usado, hueco: (n: number, sumar: boolean) => mochila.elegir(sumar ? mochila.elegido + n : n) };
+  const avisos = { vista, mapa: abrirMapa, bolsa: abrirBolsa, pausa, usado, volar, hueco: (n: number, sumar: boolean) => mochila.elegir(sumar ? mochila.elegido + n : n) };
 
+  // Con varios mundos, todo va en lo que devuelve `guardar`; lo que recuerda el navegador solo se lee en el primero.
+  const suelto = op.mundo === undefined, antiguo = suelto || op.mundo === MUNDO_PRIMERO, creativo = op.modo === 'creativo';
   const mochila = new Mochila(), recuerdo = new Recuerdo('mochila', op.nacimiento);
+  mochila.sinFin = creativo;
   const existe = (id: string) => BLOQUES.some((b) => b.id === id) || !!op.utiles?.some((u) => u.id === id);
-  const guardado = (op.entorno && op.guardado ? op.guardado : {}) as { pos?: Punto; giro?: number; mirada?: number; mochila?: string } & Record<string, unknown>;
-  mochila.deTexto(typeof guardado.mochila === 'string' ? guardado.mochila : recuerdo.leer(), existe);
+  const guardado = (op.entorno && op.guardado ? op.guardado : {}) as { pos?: Punto; giro?: number; mirada?: number; mochila?: string; mapa?: string } & Record<string, unknown>;
+  mochila.deTexto(typeof guardado.mochila === 'string' ? guardado.mochila : antiguo ? recuerdo.leer() : '', existe);
   const teclado = new Teclado(op.lienzo, mandos, avisos);
   const marco = document.createElement('div');
   marco.style.cssText = 'position:absolute;inset:0;pointer-events:none';
@@ -176,6 +189,7 @@ export function crearJugador(op: OpcionesJugador): Jugador {
     pruebas: op.entorno?.trucos && op.cubos ? abrirPruebas : undefined,
     seguir,
     pausa,
+    salir: op.salir && (() => { ponerJugando(false); void op.salir!(); }),
     ajustes: abrirAjustes,
     vista,
     enVertical: () => { aceptaVertical = true; medir(); },
@@ -184,7 +198,7 @@ export function crearJugador(op: OpcionesJugador): Jugador {
   const pantalla = new Tactil(interfaz.raiz, mandos, avisos, !!op.cubos);
   interfaz.raiz.prepend(pantalla.raiz); // debajo de los botones de arriba y de los menús
 
-  const mapa = op.relieve ? new Minimapa(interfaz.raiz, op.relieve, op.nacimiento, ajustes, {
+  const mapa = op.relieve ? new Minimapa(interfaz.raiz, op.relieve, new Recuerdo('mapa', op.nacimiento), typeof guardado.mapa === 'string' ? guardado.mapa : antiguo ? null : '', suelto, ajustes, {
     cerrar: seguir, cambio: () => guardarAjustes(ajustes),
   }) : null;
 
@@ -196,7 +210,7 @@ export function crearJugador(op: OpcionesJugador): Jugador {
     return s;
   };
   const vivir = op.entorno && op.cubos ? new Vivir({
-    entorno: op.entorno, utiles: op.utiles ?? [], bloques: BLOQUES, icono: cuadro, cuerpo, mandos, mochila, raiz: interfaz.raiz, seguir,
+    entorno: op.entorno, utiles: op.utiles ?? [], bloques: BLOQUES, icono: cuadro, creativo, cuerpo, mandos, mochila, raiz: interfaz.raiz, seguir,
     parar: () => { panel = 'cuaderno'; ponerJugando(false); },
     renacer: () => { colocar(op.nacimiento); trabajo?.manos.cortar(); },
   }) : null;
@@ -263,6 +277,7 @@ export function crearJugador(op: OpcionesJugador): Jugador {
   if (Number.isFinite(guardado.giro)) mandos.giro = guardado.giro!;
   if (Number.isFinite(guardado.mirada)) mandos.mirada = guardado.mirada!;
   medir();
+  if (op.salir) seguir(); // se acaba de elegir este mundo: no hay nada más que preguntar
 
   function colocar(p: Punto): void {
     cuerpo.colocar(p);
@@ -273,7 +288,7 @@ export function crearJugador(op: OpcionesJugador): Jugador {
   }
 
   // iOS puede cerrar la página sin avisar: además de al parar, se guarda cada poco.
-  const guardar = () => { mapa?.guardar(); if (trabajo) recuerdo.guardar(mochila.aTexto()); };
+  const guardar = () => { if (!suelto) return; mapa?.guardar(); if (trabajo) recuerdo.guardar(mochila.aTexto()); };
   const cadaPoco = setInterval(() => { if (jugando) guardar(); }, 2000);
   addEventListener('pagehide', guardar, { signal: fin.signal });
 
@@ -308,7 +323,7 @@ export function crearJugador(op: OpcionesJugador): Jugador {
     posicion,
     get jugando() { return jugando; },
     get vistas() { return vistas; },
-    guardar: () => ({ pos: { ...cuerpo.pos }, giro: mandos.giro, mirada: mandos.mirada, mochila: mochila.aTexto(), ...vivir?.guardar() }),
+    guardar: () => ({ pos: { ...cuerpo.pos }, giro: mandos.giro, mirada: mandos.mirada, mochila: mochila.aTexto(), mapa: mapa?.aTexto(), ...vivir?.guardar() }),
     avanzar(segundos) {
       const dt = Math.min(Math.max(segundos, 0), 0.25);
       if (jugando) {

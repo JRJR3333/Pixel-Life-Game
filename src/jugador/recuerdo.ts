@@ -1,5 +1,4 @@
-// Lo que este navegador recuerda de cada mundo. Provisional: hasta que haya partidas guardadas, cada mundo
-// se reconoce por dónde se nace.
+// Lo que este navegador recuerda del mundo cuando no hay partida donde guardarlo. El mundo se reconoce por dónde se nace.
 import { CUBO, type Punto } from '../comun/puerta.ts';
 
 export class Recuerdo {

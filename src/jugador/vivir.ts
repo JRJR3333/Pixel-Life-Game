@@ -11,6 +11,7 @@ import type { Mandos } from './mandos.ts';
 import type { Manos, Reglas } from './manos.ts';
 import type { Mochila } from './mochila.ts';
 import { Suelo } from './suelo.ts';
+import { seDa } from './trucos.ts';
 
 const LADO = MUNDO.lado * CUBO;
 const ZANCADA = 1.5; // m entre dos pasos que suenan
@@ -22,6 +23,8 @@ export interface Medios {
   utiles: readonly Util[];
   bloques: readonly Bloque[];
   icono(id: string): HTMLElement;
+  /** Sin daño ni hambre, todo de un golpe y todos los bloques a mano. */
+  creativo: boolean;
   cuerpo: Cuerpo;
   mandos: Mandos;
   mochila: Mochila;
@@ -69,8 +72,10 @@ export class Vivir {
     this.m = m;
     const { entorno, mochila } = m, { sucesos } = entorno;
     this.utiles = new Map(m.utiles.map((u) => [u.id, u]));
+    this.constantes.intocable = this.deUnGolpe.si = m.creativo;
     this.suelo = new Suelo(entorno.estadoEn);
-    this.letreros = new Letreros(m.raiz);
+    this.todo = [...new Set([...m.bloques.filter(seDa), ...m.utiles].map((x) => x.id))];
+    this.letreros = new Letreros(m.raiz, !m.creativo);
     this.cosas = {
       nombre: (id) => this.utiles.get(id)?.nombre ?? id[0].toUpperCase() + id.slice(1).replaceAll('_', ' '),
       dibujo: (id) => m.icono(id),
@@ -97,6 +102,9 @@ export class Vivir {
     oir('ayuda', (s) => this.letreros.decir(s.texto, 4));
     oir('aviso', (s) => this.letreros.decir(s.texto, 3));
   }
+
+  /** Lo que se puede coger en creativo. */
+  private readonly todo: readonly string[];
 
   /** Útil que lleva en la mano, si lo que lleva es un útil. */
   private get enMano(): Util | undefined { return this.utiles.get(this.m.mochila.enMano?.id ?? ''); }
@@ -238,7 +246,8 @@ export class Vivir {
       if (entorno.historia && metros < (poblado?.metros ?? Infinity)) poblado = { p, a: entorno.historia.avance(p.id), metros };
     }
     const pintar = () => this.cuaderno.bolsa({
-      recetas: entorno.historia?.recetas ?? [], cerca: hay, poblado, hacer, huecos: mochila.huecos, elegido: mochila.elegido,
+      recetas: entorno.historia?.recetas ?? [], cerca: hay, poblado, hacer, huecos: mochila.huecos, todo: this.m.creativo ? this.todo : null,
+      coger: (id) => { mochila.ponerEnMano(id); pintar(); }, elegido: mochila.elegido,
       llevar: (i) => { if (i < mochila.ficha.rapidos) mochila.elegir(i); else mochila.traer(i); pintar(); },
     });
     const hacer = (r: Receta) => {

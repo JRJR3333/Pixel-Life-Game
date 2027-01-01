@@ -415,7 +415,7 @@ export const EMBLEMAS: readonly Emblema[] = [
 /** Puesto de la era en la lista; -1 si no se conoce. */
 export const puestoDeEra = (nombre: string): number => EMBLEMAS.findIndex((e) => e.es.test(nombre));
 
-function pintar(d: Dibujo, color: (letra: string) => string | undefined): HTMLCanvasElement {
+export function pintar(d: Dibujo, color: (letra: string) => string | undefined): HTMLCanvasElement {
   const c = document.createElement('canvas'), g = c.getContext('2d')!;
   c.width = Math.max(...d.map((f) => f.length)); c.height = d.length;
   c.className = 'ju-icono';

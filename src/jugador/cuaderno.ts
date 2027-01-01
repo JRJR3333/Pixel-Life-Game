@@ -37,6 +37,9 @@ export interface Bolsa {
   hacer(r: Receta): void;
   huecos: readonly (Monton | null)[];
   elegido: number;
+  /** En creativo, todo lo que hay, para cogerlo; null en supervivencia. */
+  todo: readonly string[] | null;
+  coger(id: string): void;
   llevar(hueco: number): void;
 }
 export interface Cosas { nombre(id: string): string; dibujo(id: string): HTMLElement; tiene(id: string): number }
@@ -48,7 +51,7 @@ export class Cuaderno {
   private readonly estilo = document.createElement('style');
   private readonly cosas: Cosas;
   private readonly cerrar: () => void;
-  private hoja: 'fabricar' | 'mochila' | 'poblado' = 'fabricar';
+  private hoja: 'todo' | 'fabricar' | 'mochila' | 'poblado' = 'fabricar';
   private elegida = '';
 
   constructor(padre: HTMLElement, cosas: Cosas, cerrar: () => void) {
@@ -65,7 +68,8 @@ export class Cuaderno {
     this.abrir(true);
     const cabeza = nodo(this.caja, 'div', 'ju-hojas');
     if (this.hoja === 'poblado' && !poblado) this.hoja = 'fabricar';
-    for (const [id, nombre] of [['fabricar', 'Fabricar'], ['mochila', 'Mochila'], ['poblado', poblado?.p.nombre]] as const) {
+    if (b.todo && this.hoja === 'fabricar') this.hoja = 'todo'; // en creativo no hace falta fabricar
+    for (const [id, nombre] of [b.todo ? ['todo', 'Bloques'] as const : ['fabricar', 'Fabricar'] as const, ['mochila', 'Mochila'], ['poblado', poblado?.p.nombre]] as const) {
       if (!nombre) continue;
       const h = boton(cabeza, '', nombre);
       h.setAttribute('aria-pressed', String(this.hoja === id));
@@ -77,6 +81,7 @@ export class Cuaderno {
     const h = nodo(this.caja, 'section', 'ju-hoja');
     if (this.hoja === 'poblado') this.poblado(h, poblado!);
     else if (this.hoja === 'mochila') this.mochila(h, b);
+    else if (this.hoja === 'todo') this.todo(h, b);
     else if (recetas.length) this.fabricar(h, b, this.mejores(recetas, cerca));
     else nodo(h, 'p', '', 'Todavía no sabes fabricar nada.');
     const lista = this.caja.querySelector('.ju-casillas,.ju-hoja');
@@ -111,6 +116,12 @@ export class Cuaderno {
       const c = this.casilla(lista, x, i === b.elegido);
       c.addEventListener('click', () => b.llevar(i));
     });
+  }
+
+  private todo(h: HTMLElement, b: Bolsa): void {
+    nodo(h, 'p', '', 'Toca algo para llevarlo en la mano. No se gasta.');
+    const lista = nodo(h, 'div', 'ju-casillas ju-anchas');
+    for (const id of b.todo!) this.casilla(lista, { id, cantidad: 1 }, id === b.huecos[b.elegido]?.id).addEventListener('click', () => b.coger(id));
   }
 
   private casilla(padre: HTMLElement, x: Monton | null, elegida: boolean): HTMLButtonElement {

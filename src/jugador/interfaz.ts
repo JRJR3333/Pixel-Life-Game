@@ -92,7 +92,7 @@ export class Interfaz {
   private readonly vivir: boolean;
 
   /** bolsa, mapa: sin ellos no hay botón. */
-  constructor(padre: HTMLElement, ajustes: Ajustes, hace: { bolsa?(): void; mapa?(): void; pruebas?(): void; seguir(): void; pausa(): void; ajustes(): void; vista(): void; cambio(): void; enVertical(): void }) {
+  constructor(padre: HTMLElement, ajustes: Ajustes, hace: { bolsa?(): void; mapa?(): void; pruebas?(): void; salir?(): void; seguir(): void; pausa(): void; ajustes(): void; vista(): void; cambio(): void; enVertical(): void }) {
     this.vivir = !!hace.bolsa;
     this.estilo = document.createElement('style');
     this.estilo.textContent = ESTILO;
@@ -117,6 +117,7 @@ export class Interfaz {
     this.seguir.addEventListener('click', hace.seguir);
     boton(this.pausa, '', 'Ajustes').addEventListener('click', hace.ajustes);
     if (hace.pruebas) boton(this.pausa, '', 'Pruebas').addEventListener('click', hace.pruebas);
+    if (hace.salir) boton(this.pausa, '', 'Salir al inicio').addEventListener('click', hace.salir);
 
     const caja = this.ajustes = nodo(this.menu, 'div', 'ju-caja');
     nodo(caja, 'h2', '', 'Ajustes');

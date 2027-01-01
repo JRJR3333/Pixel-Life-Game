@@ -22,6 +22,7 @@ export class Tactil {
   private readonly mandos: Mandos;
   private readonly fin = new AbortController();
   private readonly doble = new DobleToque(this.ficha.dobleToqueDedo);
+  private readonly dobleSalto = new DobleToque(this.ficha.dobleToqueDedo);
   private dedoAndar = -1;
   private corre = false;
   /** Con su botón se corre hasta soltar el joystick o volver a tocarlo. */
@@ -100,6 +101,7 @@ export class Tactil {
       saltar.setPointerCapture(ev.pointerId);
       saltar.classList.add('ju-pulsado');
       mandos.quiere.saltar = true;
+      if (this.dobleSalto.toque(ev.timeStamp)) avisos.volar();
     }, { signal });
     alSoltar(saltar, () => { saltar.classList.remove('ju-pulsado'); mandos.quiere.saltar = false; });
     // Agacharse se queda puesto: mantenerlo ocuparía el pulgar que anda.

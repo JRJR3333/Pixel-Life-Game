@@ -42,4 +42,4 @@ export class DobleToque {
 }
 
 /** Avisos que un control manda al juego. */
-export interface Avisos { vista(): void; mapa(): void; bolsa(): void; pausa(): void; usado(tactil: boolean): void; hueco(n: number, sumar: boolean): void }
+export interface Avisos { vista(): void; mapa(): void; bolsa(): void; pausa(): void; volar(): void; usado(tactil: boolean): void; hueco(n: number, sumar: boolean): void }

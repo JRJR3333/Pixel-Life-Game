@@ -8,6 +8,7 @@ export class Teclado {
   private readonly accionDe = new Map<string, Tecla>();
   private readonly fin = new AbortController();
   private readonly doble = new DobleToque(this.ficha.dobleToque);
+  private readonly dobleSalto = new DobleToque(this.ficha.dobleToque);
   private corre = false;
   private arrastra = false;
   private sinCaptura = false; // el navegador no da el ratón: se mira arrastrando y los clics también valen
@@ -76,6 +77,7 @@ export class Teclado {
       if (accion === 'mapa') { this.avisos.mapa(); return; }
       if (accion === 'bolsa') { this.avisos.bolsa(); return; }
       if (accion === 'usar') this.mandos.usar.toque = true;
+      if (accion === 'saltar' && this.dobleSalto.toque(ev.timeStamp)) this.avisos.volar();
       if (accion === 'adelante' && this.doble.toque(ev.timeStamp)) this.corre = true;
     } else {
       this.pulsadas.delete(accion);

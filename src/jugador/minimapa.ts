@@ -4,7 +4,7 @@ import type { Ajustes } from './ajustes.ts';
 import { coloresDeBloques } from './colores.ts';
 import { FICHA_MAPA, leerFicha } from './fichas.ts';
 import { CELDAS, Descubierto, pintarPieza, type Colores, type PedirRelieve } from './mapa.ts';
-import { Recuerdo } from './recuerdo.ts';
+import type { Recuerdo } from './recuerdo.ts';
 import { boton, nodo } from './tactil.ts';
 
 const PIEZA = 64; // puntos de lado de cada trozo que se pide
@@ -24,6 +24,7 @@ export class Minimapa {
   private readonly mundo = new Map<number, HTMLCanvasElement | null>(); // null: pedida
   private readonly descubierto = new Descubierto();
   private readonly recuerdo: Recuerdo;
+  private readonly recuerda: boolean;
   private marcas: readonly { en: Punto; tipo: keyof typeof MARCAS }[] = [];
   /** Mientras se elige un punto se ve el mundo entero, descubierto o no. */
   private alElegir: ((x: number, z: number) => void) | null = null;
@@ -33,12 +34,13 @@ export class Minimapa {
   private donde: Readonly<Punto> = { x: 0, y: 0, z: 0 };
   private giro = 0;
 
-  constructor(raiz: HTMLElement, pedir: PedirRelieve, nacimiento: Punto, ajustes: Ajustes,
+  /** texto: lo descubierto; null para leerlo de lo que recuerda el navegador. recuerda: guardarlo ahí. */
+  constructor(raiz: HTMLElement, pedir: PedirRelieve, recuerdo: Recuerdo, texto: string | null, recuerda: boolean, ajustes: Ajustes,
     hace: { cerrar(): void; cambio(): void }) {
     this.pedir = pedir; this.ajustes = ajustes;
     this.colores = coloresDeBloques();
-    this.recuerdo = new Recuerdo('mapa', nacimiento);
-    this.descubierto.deTexto(this.recuerdo.leer());
+    this.recuerdo = recuerdo; this.recuerda = recuerda;
+    this.descubierto.deTexto(texto ?? recuerdo.leer());
 
     this.panel = nodo(raiz, 'div', 'ju-panel');
     this.panel.hidden = true;
@@ -93,8 +95,10 @@ export class Minimapa {
     this.pintarGrande();
   }
 
+  aTexto(): string { return this.descubierto.aTexto(); }
+
   guardar(): void {
-    if (!this.sinGuardar) return;
+    if (!this.sinGuardar || !this.recuerda) return;
     this.sinGuardar = false;
     this.recuerdo.guardar(this.descubierto.aTexto());
   }

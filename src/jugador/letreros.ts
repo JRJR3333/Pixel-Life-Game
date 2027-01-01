@@ -43,7 +43,8 @@ export class Letreros {
   private grado = NaN;
   private puesto = -1;
 
-  constructor(padre: HTMLElement) {
+  /** conMedidas: vida, hambre, sed y temperatura. */
+  constructor(padre: HTMLElement, conMedidas: boolean) {
     this.estilo.textContent = ESTILO;
     document.head.append(this.estilo);
     this.raiz = nodo(padre, 'div', '');
@@ -53,6 +54,7 @@ export class Letreros {
     nodo(quien, 'div', '').append(cara());
     this.era = nodo(quien, 'span', 'ju-era');
     const medidas = nodo(estado, 'div', 'ju-medidas');
+    medidas.hidden = !conMedidas;
     this.barras = BARRAS.map(([, , color, dibujo]) => {
       const caja = nodo(medidas, 'div', 'ju-medida');
       caja.append(icono(dibujo, color));
