@@ -104,7 +104,7 @@ export class Manos {
     this.soltarGolpe();
     if (!this.cubos.poner(c.x, c.y, c.z, 0)) return;
     const da = bloque.suelta === undefined ? bloque.id : bloque.suelta;
-    if (da !== null && !this.mochila.guardar(da)) { this.llena = true; this.reglas?.sobra(da, c); }
+    if (da !== null && !this.mochila.sinFin && !this.mochila.guardar(da)) { this.llena = true; this.reglas?.sobra(da, c); }
     this.reglas?.roto(bloque, c);
   }
 

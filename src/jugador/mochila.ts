@@ -8,16 +8,28 @@ export class Mochila {
   readonly ficha = leerFicha('mochila', FICHA_MOCHILA);
   readonly huecos: (Hueco | null)[] = Array.from({ length: this.ficha.huecos }, () => null);
   elegido = 0;
+  /** En creativo nada se gasta ni se guarda al romper. */
+  sinFin = false;
   /** Sube con cada cambio: así la pantalla solo se repinta cuando hace falta. */
   version = 0;
 
   get enMano(): Hueco | null { return this.huecos[this.elegido]; }
 
   elegir(n: number): void {
-    const total = this.huecos.length;
+    const total = Math.min(this.ficha.rapidos, this.huecos.length);
     this.elegido = ((n % total) + total) % total;
     this.version++;
   }
+
+  /** Cambia lo que lleva en la mano por lo que hay en otro hueco. */
+  traer(n: number): void {
+    if (!(n in this.huecos)) return;
+    [this.huecos[n], this.huecos[this.elegido]] = [this.huecos[this.elegido], this.huecos[n]];
+    this.version++;
+  }
+
+  /** En creativo: deja en la mano lo elegido. */
+  ponerEnMano(id: string): void { this.huecos[this.elegido] = { id, cantidad: 1 }; this.version++; }
 
   /** Guarda uno: con los suyos o en el primer hueco libre. Devuelve false si no cabe. */
   guardar(id: string): boolean {
@@ -58,7 +70,7 @@ export class Mochila {
   /** Un uso menos del útil en la mano; `dura`: los que aguanta uno nuevo. Devuelve true si se ha gastado. */
   desgastar(dura: number): boolean {
     const h = this.enMano;
-    if (!h) return false;
+    if (!h || this.sinFin) return false;
     h.usos = (h.usos ?? dura) - 1;
     this.version++;
     if (h.usos > 0) return false;
@@ -93,7 +105,7 @@ export class Mochila {
   /** Gasta uno del hueco elegido. */
   gastar(): void {
     const h = this.enMano;
-    if (!h) return;
+    if (!h || this.sinFin) return;
     if (--h.cantidad === 0) this.huecos[this.elegido] = null;
     this.version++;
   }

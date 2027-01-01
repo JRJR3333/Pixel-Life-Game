@@ -73,6 +73,6 @@ export function trucosDeJugador(m: MediosTrucos): TrucoDibujado[] {
 }
 
 /** Los niveles del agua y de la lava son bloques aparte y sin dibujo propio: solo se da el lleno. */
-const seDa = (b: Bloque): boolean => b.estado === Estado.solido || (b.estado === Estado.liquido && b.id === b.aspecto);
+export const seDa = (b: Bloque): boolean => b.estado === Estado.solido || (b.estado === Estado.liquido && b.id === b.aspecto);
 
 export const enSuelo = (entorno: Entorno, x: number, z: number): number => entorno.sueloEn(Math.floor(x / CUBO), Math.floor(z / CUBO)) * CUBO;

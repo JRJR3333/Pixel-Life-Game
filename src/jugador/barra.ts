@@ -1,4 +1,5 @@
 // Los huecos de la mochila, abajo en el centro. Se toca uno para llevarlo en la mano.
+import { icono as dibujar } from './iconos.ts';
 import { boton, nodo } from './tactil.ts';
 import type { Mochila } from './mochila.ts';
 
@@ -12,17 +13,24 @@ export class Barra {
   private version = -1;
   private quitarAviso = 0;
 
-  constructor(padre: HTMLElement, mochila: Mochila, color: (id: string) => number, icono?: (id: string) => HTMLElement) {
+  /** abrir: enseña la mochila entera y lo que se puede fabricar; sin esto no hay botón. */
+  constructor(padre: HTMLElement, mochila: Mochila, color: (id: string) => number, icono?: (id: string) => HTMLElement, abrir?: () => void) {
     this.mochila = mochila; this.color = color; this.icono = icono;
     this.raiz = nodo(padre, 'div', 'ju-barra');
     this.aviso = nodo(this.raiz, 'p', 'ju-barra-aviso');
     this.aviso.setAttribute('role', 'status');
     this.aviso.hidden = true;
-    this.huecos = mochila.huecos.map((_, i) => {
+    this.huecos = mochila.huecos.slice(0, mochila.ficha.rapidos).map((_, i) => {
       const b = boton(this.raiz, 'ju-hueco', '');
       b.addEventListener('pointerdown', (ev) => { ev.preventDefault(); mochila.elegir(i); });
       return { boton: b, color: nodo(b, 'span', 'ju-bloque'), cantidad: nodo(b, 'span', 'ju-cantidad'), id: '' };
     });
+    if (abrir) {
+      const b = boton(this.raiz, 'ju-hueco', '');
+      b.append(dibujar('puntos'));
+      b.setAttribute('aria-label', 'Mochila y fabricar');
+      b.addEventListener('click', abrir);
+    }
   }
 
   /** Una vez por imagen; solo toca la página si la mochila ha cambiado. */
@@ -40,7 +48,7 @@ export class Barra {
         if (this.icono) h.color.replaceChildren(this.icono(lleva.id));
         else h.color.style.backgroundColor = `#${this.color(lleva.id).toString(16).padStart(6, '0')}`;
       }
-      h.cantidad.textContent = lleva ? String(lleva.cantidad) : '';
+      h.cantidad.textContent = lleva && lleva.cantidad > 1 ? String(lleva.cantidad) : '';
     });
   }
 

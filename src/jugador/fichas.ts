@@ -68,8 +68,6 @@ export const FICHA_CAMARA = {
 };
 
 export const FICHA_MAPA = {
-  lado: e(104, 64, 200, 'puntos, y también metros que enseña'),
-  porSegundo: e(4, 1, 10, 'dibujos por segundo'),
   descubre: e(96, 50, 200, 'm alrededor del jugador'),
 };
 
@@ -85,7 +83,8 @@ export const FICHA_MANOS = {
 };
 
 export const FICHA_MOCHILA = {
-  huecos: e(9, 1, 9, 'huecos'),
+  huecos: e(9, 1, 40, 'huecos'),
+  rapidos: e(8, 1, 8, 'huecos a la vista; los demás, en el panel'),
   porHueco: e(256, 1, 999, 'bloques iguales'),
 };
 
@@ -128,6 +127,6 @@ export const FICHA_CONTROLES = {
   correrDesde: e(0.5, 0.1, 1, 'parte del radio, hacia delante'),
   raton: e(0.0022, 0.0005, 0.01, 'rad/punto'),
   dedo: e(0.0055, 0.001, 0.02, 'rad/punto'),
-  radioJoystick: e(52, 30, 90, 'puntos'),
+  radioJoystick: e(60, 30, 90, 'puntos'),
   zonaMuerta: e(0.15, 0, 0.5, 'parte del radio'),
 };

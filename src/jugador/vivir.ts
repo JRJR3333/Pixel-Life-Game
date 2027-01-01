@@ -3,16 +3,19 @@
 import { CUBO, copiaCercana, MUNDO, type Bloque, type Entorno, type MapaSucesos, type Monton, type Punto, type Receta, type Ser, type Util, type Vista } from '../comun/puerta.ts';
 import { apuntarLiquido, type Celda } from './apuntar.ts';
 import type { Cuerpo } from './cuerpo.ts';
+import { puestoDeEra } from './iconos.ts';
 import { Constantes } from './constantes.ts';
-import { Cuaderno, type Cosas } from './cuaderno.ts';
+import { Cuaderno, type Bolsa, type Cosas } from './cuaderno.ts';
 import { Letreros } from './letreros.ts';
 import type { Mandos } from './mandos.ts';
 import type { Manos, Reglas } from './manos.ts';
 import type { Mochila } from './mochila.ts';
 import { Suelo } from './suelo.ts';
+import { seDa } from './trucos.ts';
 
 const LADO = MUNDO.lado * CUBO;
 const ZANCADA = 1.5; // m entre dos pasos que suenan
+const ALREDEDOR = [0.16, -0.16, 0.34, -0.34]; // rad a los lados de la mira en los que se busca con quién hablar
 const DANO_VISIBLE = 0.6; // s entre dos destellos
 
 export interface Medios {
@@ -20,6 +23,8 @@ export interface Medios {
   utiles: readonly Util[];
   bloques: readonly Bloque[];
   icono(id: string): HTMLElement;
+  /** Sin daño ni hambre, todo de un golpe y todos los bloques a mano. */
+  creativo: boolean;
   cuerpo: Cuerpo;
   mandos: Mandos;
   mochila: Mochila;
@@ -49,6 +54,9 @@ export class Vivir {
   readonly cosas: Cosas;
   private readonly dejar: (() => void)[] = [];
   private ser: Ser | null = null;
+  /** Persona que está delante, aunque la mira no le dé. */
+  private delante: Ser | null = null;
+  private buscar = 0;
   private ambiente: number | null = null;
   private tiempo = 0;
   private medir = 0;
@@ -64,8 +72,10 @@ export class Vivir {
     this.m = m;
     const { entorno, mochila } = m, { sucesos } = entorno;
     this.utiles = new Map(m.utiles.map((u) => [u.id, u]));
+    this.constantes.intocable = this.deUnGolpe.si = m.creativo;
     this.suelo = new Suelo(entorno.estadoEn);
-    this.letreros = new Letreros(m.raiz);
+    this.todo = [...new Set([...m.bloques.filter(seDa), ...m.utiles].map((x) => x.id))];
+    this.letreros = new Letreros(m.raiz, !m.creativo);
     this.cosas = {
       nombre: (id) => this.utiles.get(id)?.nombre ?? id[0].toUpperCase() + id.slice(1).replaceAll('_', ' '),
       dibujo: (id) => m.icono(id),
@@ -93,11 +103,14 @@ export class Vivir {
     oir('aviso', (s) => this.letreros.decir(s.texto, 3));
   }
 
+  /** Lo que se puede coger en creativo. */
+  private readonly todo: readonly string[];
+
   /** Útil que lleva en la mano, si lo que lleva es un útil. */
   private get enMano(): Util | undefined { return this.utiles.get(this.m.mochila.enMano?.id ?? ''); }
 
-  mostrar(jugando: boolean, enPanel: boolean): void {
-    this.letreros.raiz.hidden = !jugando;
+  mostrar(controles: boolean, enPanel: boolean): void {
+    this.letreros.raiz.hidden = !controles;
     this.cuaderno.panel.hidden = !enPanel;
   }
 
@@ -112,6 +125,9 @@ export class Vivir {
     if (this.medir <= 0) {
       this.medir = 0.5;
       this.ambiente = entorno.materia?.clima.temperaturaEn(pos) ?? null;
+      // Manda la era del poblado más avanzado.
+      const { vida, historia } = entorno;
+      if (vida && historia) this.letreros.ponerEra(Math.max(-1, ...vida.poblados.map((p) => puestoDeEra(historia.avance(p.id).era))));
     }
     const abrigo = Math.max(0, ...mochila.huecos.map((h) => (h && this.utiles.get(h.id)?.abriga) || 0));
     const vidaAntes = this.constantes.vida;
@@ -131,6 +147,11 @@ export class Vivir {
     this.ser = ser && (!manos.apuntado || ser.distancia < manos.apuntado.lejos) ? ser : null;
     manos.ocupadas = !!this.ser;
     this.pegar(manos);
+    this.buscar -= dt;
+    if (this.buscar <= 0) {
+      this.buscar = 0.2;
+      this.delante = this.quienHay(origen, direccion, manos.ficha.alcance);
+    }
     this.uso = this.queHaria(origen, direccion, manos);
     if (this.uso && (mandos.usar.toque || (mandos.usar.sigue && this.uso.seguido)) && !this.espera) {
       this.espera = manos.ficha.usar;
@@ -154,9 +175,18 @@ export class Vivir {
     if (this.enMano?.dano) this.desgastar();
   }
 
+  private quienHay(origen: Punto, d: Punto, alcance: number): Ser | null {
+    for (const a of ALREDEDOR) {
+      const c = Math.cos(a), s = Math.sin(a);
+      const ser = this.m.entorno.vida?.apuntar(origen, { x: d.x * c - d.z * s, y: d.y, z: d.x * s + d.z * c }, alcance);
+      if (ser?.especie === 'persona') return ser;
+    }
+    return null;
+  }
+
   private queHaria(origen: Punto, direccion: Punto, manos: Manos): Uso | null {
     const { entorno, bloques, mochila, cuerpo } = this.m, { sucesos } = entorno, c = this.constantes, ser = this.ser;
-    if (ser && entorno.vida?.trato(ser.id)) return { texto: 'Cambiar', hacer: () => this.tratar(ser) };
+    if (ser?.especie === 'persona') return { texto: 'Interactuar', hacer: () => this.tratar(ser) };
     const come = this.enMano?.come, id = this.enMano?.id;
     if (come && id && (['hambre', 'sed', 'vida'] as const).some((k) => (come[k] ?? 0) > 0 && c[k] < 99)) {
       return { texto: 'Comer', seguido: true, hacer: () => {
@@ -185,12 +215,13 @@ export class Vivir {
         sucesos.emitir('efecto', { cual: 'beber' });
       } };
     }
-    return null;
+    const persona = this.delante;
+    return persona && { texto: 'Interactuar', hacer: () => this.tratar(persona) };
   }
 
   private tratar(ser: Ser): void {
     const { entorno, mochila, seguir } = this.m, t = entorno.vida?.trato(ser.id);
-    if (!t) return;
+    if (!t) { this.letreros.decir(`${ser.nombre}: ahora no tiene nada que cambiar`, 3); return; }
     this.cuaderno.trato(ser.nombre, t, () => {
       // Puede haber cambiado de idea mientras se miraba el panel: se devuelve lo que se haya quitado.
       if (mochila.sacar(t.pide.id, t.pide.cantidad) && !entorno.vida?.aceptar(ser.id)) {
@@ -209,12 +240,16 @@ export class Vivir {
       if (!cerca.has(id)) cerca.set(id, hayCerca(entorno, bloques.findIndex((b) => b.id === id), pos));
       return cerca.get(id)!;
     };
-    let poblado: Parameters<Cuaderno['bolsa']>[2] = null;
+    let poblado: Bolsa['poblado'] = null;
     for (const p of entorno.vida?.poblados ?? []) {
       const metros = lejos(p.centro, pos);
       if (entorno.historia && metros < (poblado?.metros ?? Infinity)) poblado = { p, a: entorno.historia.avance(p.id), metros };
     }
-    const pintar = () => this.cuaderno.bolsa(entorno.historia?.recetas ?? [], hay, poblado, hacer);
+    const pintar = () => this.cuaderno.bolsa({
+      recetas: entorno.historia?.recetas ?? [], cerca: hay, poblado, hacer, huecos: mochila.huecos, todo: this.m.creativo ? this.todo : null,
+      coger: (id) => { mochila.ponerEnMano(id); pintar(); }, elegido: mochila.elegido,
+      llevar: (i) => { if (i < mochila.ficha.rapidos) mochila.elegir(i); else mochila.traer(i); pintar(); },
+    });
     const hacer = (r: Receta) => {
       if (r.pide.some((x) => mochila.cuantos(x.id) < x.cantidad)) return;
       for (const x of r.pide) mochila.sacar(x.id, x.cantidad);
