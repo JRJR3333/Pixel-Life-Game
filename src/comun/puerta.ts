@@ -109,3 +109,4 @@ export interface Arte {
 }
 
 export * from './partes.ts';
+export * from './mundos.ts';
