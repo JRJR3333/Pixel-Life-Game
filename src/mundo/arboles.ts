@@ -68,18 +68,22 @@ export function bloqueDeArbol(a: Arbol, x: number, y: number, z: number): number
     const tx = Math.round(a.tuerceX * t * t), tz = Math.round(a.tuerceZ * t * t);
     if (x >= tx && x < tx + 2 && z >= tz && z < tz + 2) return a.pino ? TRONCO_PINO : TRONCO;
   }
-  const mella = (azar((x + 64) >> 1, y >> 1, a.azar + ((z + 64) >> 1)) & 255) / 255; // borde desigual, de dos en dos cubos: menos caras
+  // El borde es desigual, de dos en dos cubos: menos caras. Solo hace falta calcularlo donde puede haber hojas.
+  const mella = () => (azar((x + 64) >> 1, y >> 1, a.azar + ((z + 64) >> 1)) & 255) / 255;
   const px = x - 0.5, pz = z - 0.5;
   if (a.pino) {
     // Pisos de ramas que se estrechan hacia la punta.
     const desde = a.alto * 0.22, u = (y - desde) / (a.alto + 2 - desde);
     if (u < 0 || u > 1) return AIRE;
-    const r = (1 - u) * (a.radio - 1) * (1.05 - ((y % 6) / 6) * 0.45) + 0.7 - mella * 0.8;
-    return px * px + pz * pz < r * r ? a.hojas : AIRE;
+    const lejos = px * px + pz * pz, ancho = (1 - u) * (a.radio - 1) * (1.05 - ((y % 6) / 6) * 0.45) + 0.7;
+    if (lejos >= ancho * ancho) return AIRE;
+    const r = ancho - mella() * 0.8;
+    return lejos < r * r ? a.hojas : AIRE;
   }
+  let menos = Infinity;
   for (const m of a.masas) {
     const dx = (px - m.x) / m.ancho, dy = (y - m.y) / m.alto, dz = (pz - m.z) / m.ancho;
-    if (dx * dx + dy * dy + dz * dz < 1 - mella * 0.3) return a.hojas;
+    menos = Math.min(menos, dx * dx + dy * dy + dz * dz);
   }
-  return AIRE;
+  return menos < 1 && menos < 1 - mella() * 0.3 ? a.hojas : AIRE;
 }

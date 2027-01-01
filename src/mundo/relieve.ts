@@ -1,12 +1,17 @@
 // Forma del suelo: altura y nivel del agua de cada columna. Todo se repite cada LADO.
 import { LAGOS, POBLADOS, RIOS, TERRENO } from './ajustes.ts';
 import { corta, dentro, LADO, MAR } from './medidas.ts';
-import { azar, ruido2, suave } from './ruido.ts';
+import { azar, crearRuidos, suave } from './ruido.ts';
 
 interface Lago { x: number; z: number; radio: number; nivel: number }
 /** Centro de un llano para un poblado. `altura` va sobre el agua. */
 export interface Llano { x: number; z: number; altura: number }
 
+const RUIDOS = { // nombre: [paso, sal]
+  orilla: [5, 41], ondas: [8, 42], ondasFinas: [6, 43], rio: [11, 30], rioMedio: [9, 31], rioFino: [7, 32],
+  ancho: [11, 1], anchoMedio: [10, 2], colinas: [9, 3], colinasFinas: [8, 4], monte: [11, 6], monteFino: [9, 7],
+  cresta: [10, 8], crestaFina: [8, 9], rocas: [7, 10], detalle: [6, 11],
+} as const;
 const TRAMO = 128; // separación de los puntos que se miran para elegir los llanos
 
 export class Relieve {
@@ -14,10 +19,12 @@ export class Relieve {
   nivel: number = MAR;
   readonly llanos: Llano[];
   private readonly semilla: number;
+  private readonly ruido;
   private readonly lagos = new Map<number, Lago | null>();
 
   constructor(semilla: number) {
     this.semilla = semilla;
+    this.ruido = crearRuidos(RUIDOS, semilla);
     this.llanos = this.buscarLlanos();
   }
 
@@ -33,7 +40,7 @@ export class Relieve {
         const l = this.lago(i & m, k & m);
         if (!l) continue;
         const dx = corta(x - l.x), dz = corta(z - l.z);
-        const r = Math.sqrt(dx * dx + dz * dz) * (1 + 0.28 * ruido2(x, z, 5, this.semilla + 41)) / l.radio;
+        const r = Math.sqrt(dx * dx + dz * dz) * (1 + 0.28 * this.ruido.orilla(x, z)) / l.radio;
         if (r < 1) {
           d = l.nivel - MAR + 2 - (LAGOS.hondo + 2) * (1 - r * r);
           this.nivel = l.nivel;
@@ -58,7 +65,7 @@ export class Relieve {
     for (const l of this.llanos) {
       const dx = corta(x - l.x), dz = corta(z - l.z), r = Math.sqrt(dx * dx + dz * dz);
       if (r >= POBLADOS.radio) continue;
-      const suelo = l.altura + ruido2(x, z, 8, this.semilla + 42) * 5 + ruido2(x, z, 6, this.semilla + 43) * 2;
+      const suelo = l.altura + this.ruido.ondas(x, z) * 5 + this.ruido.ondasFinas(x, z) * 2;
       d = suelo + (d - suelo) * suave(POBLADOS.llano, POBLADOS.radio, r);
     }
     const r = this.rio(x, z);
@@ -73,22 +80,20 @@ export class Relieve {
 
   /** 0 en el centro del río; crece al alejarse. */
   private rio(x: number, z: number): number {
-    const s = this.semilla;
-    return Math.abs(ruido2(x, z, 11, s + 30) + ruido2(x, z, 9, s + 31) * 0.22 + ruido2(x, z, 7, s + 32) * 0.05);
+    return Math.abs(this.ruido.rio(x, z) + this.ruido.rioMedio(x, z) * 0.22 + this.ruido.rioFino(x, z) * 0.05);
   }
 
   /** Llanuras, colinas y montañas, sin nada más. */
   private natural(x: number, z: number): number {
-    const s = this.semilla;
-    const ancho = ruido2(x, z, 11, s + 1) * 0.7 + ruido2(x, z, 10, s + 2) * 0.35;
-    const colinas = ruido2(x, z, 9, s + 3) * 0.6 + ruido2(x, z, 8, s + 4) * 0.3;
-    const monte = suave(0.05, 0.62, ruido2(x, z, 11, s + 6) + ruido2(x, z, 9, s + 7) * 0.16 + ancho * 0.25);
+    const ancho = this.ruido.ancho(x, z) * 0.7 + this.ruido.anchoMedio(x, z) * 0.35;
+    const colinas = this.ruido.colinas(x, z) * 0.6 + this.ruido.colinasFinas(x, z) * 0.3;
+    const monte = suave(0.05, 0.62, this.ruido.monte(x, z) + this.ruido.monteFino(x, z) * 0.16 + ancho * 0.25);
     let d = 34 + ancho * 50 + colinas * 34;
     if (monte > 0) {
-      const cresta = 1 - Math.abs(ruido2(x, z, 10, s + 8) * 0.9 + ruido2(x, z, 8, s + 9) * 0.22);
-      d += monte * (50 + cresta * cresta * 260 + ruido2(x, z, 7, s + 10) * 16);
+      const cresta = 1 - Math.abs(this.ruido.cresta(x, z) * 0.9 + this.ruido.crestaFina(x, z) * 0.22);
+      d += monte * (50 + cresta * cresta * 260 + this.ruido.rocas(x, z) * 16);
     }
-    d += ruido2(x, z, 6, s + 11) * 2.5;
+    d += this.ruido.detalle(x, z) * 2.5;
     // Cerca del agua la orilla se tumba.
     return (d * Math.abs(d)) / (Math.abs(d) + 6);
   }
