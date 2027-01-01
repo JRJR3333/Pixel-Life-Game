@@ -7,6 +7,9 @@ const nombres = Object.keys(DIBUJOS);
 const BYTES = PUNTOS * PUNTOS * 4;
 /** Cuántas capas hay. */
 export const CAPAS = nombres.length;
+const conFlores = nombres.filter((n) => DIBUJOS[n].flores);
+/** Las hierbas con flores, seguidas en la lista de dibujos, que salen a corros en vez de la lisa. */
+export const FLORES = { capa: nombres.indexOf('hierba'), desde: nombres.indexOf(conFlores[0]), cuantas: conFlores.length };
 
 /**
  * Todas las capas seguidas: RGBA en sRGB, PUNTOS × PUNTOS × CAPAS, con la fila 0 abajo.

@@ -13,6 +13,8 @@ export interface EstadoSonido {
 export interface Sonido {
   /** Dentro de un toque o una tecla. Se puede llamar siempre: si ya suena, no hace nada. */
   activar(): void;
+  /** Silencio inmediato y sin gastar batería hasta el siguiente `activar`, que empieza de cero. */
+  callar(): void;
   oyente(p: Punto, giro: number): void;
   material(que: 'paso' | 'golpe' | 'romper' | 'poner', aspecto: string, p?: Punto): void;
   voz(figura: string, animo: 'tranquilo' | 'alerta' | 'herido', p: Punto, edad?: number): void;
@@ -220,6 +222,9 @@ export function crearSonido(): Sonido {
   /** Pausado, el reloj del audio no corre: nada se acumula para luego. */
   const vivo = () => (s && ctx?.state === 'running' ? s : null);
   const poner = (de: keyof typeof volumenes) => { if (s && ctx) s.canales[de].gain.setTargetAtTime(MEZCLA[de] * volumenes[de], ctx.currentTime, 0.05); };
+  let atento = false;
+  /** Fuera de la página, silencio y sin gastar batería. Callado no hay nada que reanudar. */
+  const alOcultar = () => { void (document.hidden ? ctx?.suspend() : ctx?.resume())?.catch(() => {}); };
   return {
     activar() {
       if (fallo) return;
@@ -228,9 +233,8 @@ export function crearSonido(): Sonido {
           const nuevo = new AudioContext({ latencyHint: 'interactive' });
           ctx = nuevo;
           s = montar(nuevo);
+          if (!atento) { atento = true; document.addEventListener('visibilitychange', alOcultar); }
           for (const de of ['musica', 'efectos', 'ambiente'] as const) poner(de);
-          // Fuera de la página, silencio y sin gastar batería.
-          document.addEventListener('visibilitychange', () => { void (document.hidden ? nuevo.suspend() : nuevo.resume()).catch(() => {}); });
         }
         if (ctx.state !== 'running') void ctx.resume().catch(() => {});
       } catch (error) {
@@ -238,6 +242,11 @@ export function crearSonido(): Sonido {
         console.error('Sin sonido:', error);
         fallo = true; s = null;
       }
+    },
+    callar() {
+      // Se tira entero: así el siguiente mundo empieza sin restos de este.
+      void ctx?.close().catch(() => {});
+      ctx = s = null;
     },
     oyente(p, giro) { if (s) Object.assign(s.oye, { x: p.x, y: p.y, z: p.z, giro }); },
     material(que, aspecto, p) { vivo()?.golpear(familiaDe(aspecto), que, p); },
