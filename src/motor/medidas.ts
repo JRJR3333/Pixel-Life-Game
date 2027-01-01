@@ -47,5 +47,9 @@ export function crearMedidas(raiz: HTMLElement, leer: () => Datos) {
     },
     /** Al volver de estar oculta, lo anterior no cuenta. */
     reiniciar() { cuantas = 0; },
+    /** Debajo de las barras del jugador, y escondidas hasta que se juega. */
+    bajar() { boton.classList.add('bajo'); boton.hidden = true; },
+    enseñar() { boton.hidden = false; },
+    quitar() { boton.remove(); },
   };
 }
