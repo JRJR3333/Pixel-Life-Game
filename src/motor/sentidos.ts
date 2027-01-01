@@ -19,6 +19,8 @@ export interface ArteVivo {
   };
   crearSonido(): {
     activar(): void;
+    /** Silencio hasta el siguiente `activar`: se ha salido del mundo. */
+    callar?(): void;
     oyente(p: Punto, giro: number): void;
     material(que: 'paso' | 'golpe' | 'romper' | 'poner', aspecto: string, p?: Punto): void;
     voz(figura: string, animo: Animo, p: Punto, edad?: number): void;
@@ -27,7 +29,7 @@ export interface ArteVivo {
   };
 }
 export interface Mirada { camara: Punto; giro: number; hondura: number; fuego: number; /** Metros hasta donde se ve. */ lejos: number; vistas: readonly Vista[]; jugando: boolean }
-export interface Sentidos { objetos: Object3D[]; luz(): Luz; avanzar(segundos: number, m: Mirada): void }
+export interface Sentidos { objetos: Object3D[]; luz(): Luz; avanzar(segundos: number, m: Mirada): void; cerrar(): void }
 
 const MAX_FIGURAS = 160, MAX_PARTICULAS = 600;
 const CUMBRE = 100; // m sobre el mar a los que el viento suena del todo
@@ -61,7 +63,8 @@ export function crearSentidos(arte: ArteVivo, entorno: Entorno, bloques: readonl
   const { sucesos, jugador, reloj, estadoEn } = entorno;
   const aspecto = new Map(bloques.map((b) => [b.id, b.aspecto]));
 
-  for (const tipo of ['pointerdown', 'pointerup', 'keydown']) addEventListener(tipo, () => sonido.activar(), { capture: true });
+  const fin = new AbortController();
+  for (const tipo of ['pointerdown', 'pointerup', 'keydown']) addEventListener(tipo, () => sonido.activar(), { capture: true, signal: fin.signal });
 
   sucesos.escuchar('hecho', ({ tipo, de, en }) => {
     const que = RUIDO[tipo], a = aspecto.get(de);
@@ -99,6 +102,7 @@ export function crearSentidos(arte: ArteVivo, entorno: Entorno, bloques: readonl
   return {
     objetos: [cielo.objeto, figuras.objeto, particulas.objeto],
     luz: () => arte.luzDe(reloj.hora, lluvia),
+    cerrar() { fin.abort(); sonido.callar?.(); },
     avanzar(segundos, m) {
       if ((falta -= segundos) <= 0) {
         falta = 1;

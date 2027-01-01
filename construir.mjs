@@ -15,7 +15,9 @@ const { outputFiles } = await build({
   },
 });
 const codigo = outputFiles[0].text.replaceAll('</script', '<\\/script');
-const pagina = await readFile('src/motor/index.html', 'utf8');
+let pagina = await readFile('src/motor/index.html', 'utf8');
+// El nombre nuevo sale con la versión privada hasta que se publique.
+if (process.env.CON_VIDA === '1') pagina = pagina.replace('<title>Pixel Life Game</title>', '<title>Pixel Life</title>');
 await mkdir('dist', { recursive: true });
 await writeFile('dist/index.html', pagina.replace('/*JUEGO*/', () => codigo));
 console.log(`dist/index.html listo: ${Math.round(codigo.length / 1024)} KB`);
