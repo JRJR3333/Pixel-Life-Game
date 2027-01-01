@@ -61,9 +61,9 @@ const OJOS = [0x3b2a2c, 0x5a7a4a, 0x4a7fa5];
 const ROPA: Record<Oficio | 'nadie', Trio> = {
   constructor: [0xa86a45, 0x6b4439, 0xd8b070],
   vendedor: [0xc9a45c, 0x8a5a45, 0xb24a4a],
-  cazador: [0x5f6b4c, 0x4a3f3c, 0x8f8a80],
+  cazador: [0x646f48, 0x4a3f3c, 0x8f8a80],
   recolector: [0x86a05a, 0x6d5140, 0xe0bd72],
-  artesano: [0x7a6a8c, 0x4f4560, 0xa9a5b8],
+  artesano: [0x66708a, 0x4a4d58, 0xa8a8a8],
   nadie: [0x4f8a8b, 0x4b4a63, 0xe39a5b],
 };
 
@@ -137,22 +137,22 @@ const CUADRUPEDOS: Record<string, Cuadrupedo> = {
   oveja: {
     cuerpo: [0.42, 0.42, 0.78], pata: { largo: 0.36, grueso: 0.08 }, cuello: { largo: 0.16, grueso: 0.18, sube: 0.7 },
     cabeza: [0.17, 0.19, 0.22], hocico: [0.12, 0.11, 0.09], oreja: [0.11, 0.05, 0.03], cola: { largo: 0.13, grueso: 0.09, cae: 1.3 },
-    pelaje: [0xf1e6d6, 0xd8c6b0, 0x8a7a78], vientre: 0xd9c9b8, patas: 0x4b3d48, morro: 0x5b4a54, lomo: 0.07,
+    pelaje: [0xf1e6d6, 0xd8c6b0, 0x8a8078], vientre: 0xd9cbb8, patas: 0x48403a, morro: 0x574c45, lomo: 0.07,
   },
   lobo: {
     cuerpo: [0.27, 0.32, 0.8], pata: { largo: 0.46, grueso: 0.085 }, cuello: { largo: 0.2, grueso: 0.22, sube: 0.45 },
     cabeza: [0.2, 0.19, 0.2], hocico: [0.1, 0.1, 0.17], oreja: [0.06, 0.1, 0.03], cola: { largo: 0.38, grueso: 0.1, cae: 0.95 },
-    pelaje: [0x4a4a5e, 0x6e6c80, 0x958f98, 0x3b3440], vientre: 0xb8b2b6, patas: 0x5a586c, morro: 0x26222e, ojo: 0xf2c14e, lomo: 0.035,
+    pelaje: [0x4c4b49, 0x706d68, 0x97928a, 0x39352f], vientre: 0xbab4aa, patas: 0x5d5a55, morro: 0x242220, ojo: 0xf2c14e, lomo: 0.035,
   },
   jabali: {
     cuerpo: [0.36, 0.44, 0.92], pata: { largo: 0.32, grueso: 0.09 }, cuello: { largo: 0.12, grueso: 0.32, sube: 0 },
     cabeza: [0.25, 0.28, 0.27], hocico: [0.13, 0.14, 0.2], oreja: [0.07, 0.1, 0.03], cola: { largo: 0.2, grueso: 0.03, cae: 1.2 },
-    pelaje: [0x4d3b3f, 0x6a4c45, 0x3a3038], vientre: 0x7d6358, patas: 0x3a2c33, morro: 0xb07a70, lomo: 0.06, cuernos: 'colmillos',
+    pelaje: [0x4b3d31, 0x67503c, 0x382f27], vientre: 0x7a6552, patas: 0x362b23, morro: 0xb07a70, lomo: 0.06, cuernos: 'colmillos',
   },
   oso: {
     cuerpo: [0.62, 0.68, 1.3], pata: { largo: 0.5, grueso: 0.2 }, cuello: { largo: 0.2, grueso: 0.42, sube: 0.25 },
     cabeza: [0.36, 0.34, 0.32], hocico: [0.18, 0.16, 0.18], oreja: [0.1, 0.1, 0.05], cola: { largo: 0.08, grueso: 0.1, cae: 0.8 },
-    pelaje: [0x5a3a33, 0x7d5140, 0x3c2c33], vientre: 0x6e4a3e, patas: 0x45303a, morro: 0xb58a68, lomo: 0.09,
+    pelaje: [0x563c29, 0x785537, 0x392c22], vientre: 0x6b4e38, patas: 0x3f2f24, morro: 0xb58a68, lomo: 0.09,
   },
 };
 
@@ -266,16 +266,16 @@ function vibora(g: readonly number[]): Figura {
 // --- Útiles. El origen es por donde se agarran; el mango sube. ---
 
 type Trozo = [en: Trio, caja: Trio, color: number, punta?: number, gira?: Trio];
-const MADERA = 0x85614e, CUERDA = 0xd8b070, SILEX = 0x7d7a94, CARNE = 0xb8504c, FUEGO = 0xfbb044;
+const MADERA = 0x7c6242, CUERDA = 0xd8b070, SILEX = 0x7c7b78, CARNE = 0xb8504c, FUEGO = 0xfbb044;
 
 export const UTILES: Record<string, Trozo[]> = {
   palo: [[[0, 0.12, 0], [0.035, 0.55, 0.035], MADERA, 0.8], [[0.03, 0.25, 0], [0.02, 0.1, 0.02], MADERA, 0.8, [0, 0, -0.8]]],
   piedra_mano: [[[0, 0, 0], [0.1, 0.09, 0.12], SILEX, 0.7]],
-  hacha: [[[0, 0.14, 0], [0.035, 0.5, 0.035], MADERA], [[0, 0.34, -0.05], [0.04, 0.11, 0.17], SILEX, 1], [[0, 0.34, -0.14], [0.025, 0.17, 0.05], 0xa6a3bb, 1], [[0, 0.33, 0], [0.055, 0.07, 0.055], CUERDA]],
+  hacha: [[[0, 0.14, 0], [0.035, 0.5, 0.035], MADERA], [[0, 0.34, -0.05], [0.04, 0.11, 0.17], SILEX, 1], [[0, 0.34, -0.14], [0.025, 0.17, 0.05], 0xa9a8a3, 1], [[0, 0.33, 0], [0.055, 0.07, 0.055], CUERDA]],
   pico: [[[0, 0.14, 0], [0.035, 0.52, 0.035], MADERA], [[0, 0.38, -0.12], [0.045, 0.05, 0.22], SILEX, 0.8, [-0.25, 0, 0]], [[0, 0.38, 0.12], [0.045, 0.05, 0.22], SILEX, 0.8, [0.25, 0, 0]], [[0, 0.37, 0], [0.055, 0.07, 0.055], CUERDA]],
   pala: [[[0, 0.16, 0], [0.035, 0.6, 0.035], MADERA], [[0, 0.52, 0], [0.15, 0.2, 0.03], SILEX, 0.7], [[0, 0.42, 0], [0.055, 0.05, 0.055], CUERDA]],
   lanza: [[[0, 0.2, 0], [0.03, 1.4, 0.03], MADERA], [[0, 0.97, 0], [0.06, 0.18, 0.025], SILEX, 0.25], [[0, 0.87, 0], [0.045, 0.06, 0.045], CUERDA]],
-  mazo: [[[0, 0.12, 0], [0.035, 0.46, 0.035], MADERA], [[0, 0.36, 0], [0.12, 0.13, 0.2], 0x634540, 0.95], [[0, 0.36, 0], [0.13, 0.04, 0.12], CUERDA]],
+  mazo: [[[0, 0.12, 0], [0.035, 0.46, 0.035], MADERA], [[0, 0.36, 0], [0.12, 0.13, 0.2], 0x5d472f, 0.95], [[0, 0.36, 0], [0.13, 0.04, 0.12], CUERDA]],
   antorcha: [[[0, 0.1, 0], [0.04, 0.42, 0.04], MADERA], [[0, 0.32, 0], [0.065, 0.08, 0.065], 0x4a3340], [[0, 0.42, 0], [0.09, 0.15, 0.09], FUEGO, 0.45], [[0, 0.42, 0], [0.05, 0.2, 0.05], 0xfff0a0, 0.4]],
   cesta: [[[0, -0.12, 0], [0.24, 0.16, 0.2], 0xc79a5c, 1.2], [[0, -0.045, 0], [0.24, 0.03, 0.2], 0x74503f], [[0, 0, 0], [0.22, 0.025, 0.03], 0x85614e], [[0.105, -0.03, 0], [0.02, 0.08, 0.03], 0x85614e], [[-0.105, -0.03, 0], [0.02, 0.08, 0.03], 0x85614e]],
   huevo: [[[0, 0.045, 0], [0.075, 0.09, 0.075], 0xf0dfc4, 0.7], [[0, 0.04, 0], [0.09, 0.045, 0.09], 0xf0dfc4, 0.9], [[0.02, 0.06, -0.035], [0.02, 0.02, 0.015], 0xc99a7a]],

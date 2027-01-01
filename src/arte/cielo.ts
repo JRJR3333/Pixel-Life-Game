@@ -21,7 +21,7 @@ type Momento = Pick<Luz, 'cielo' | 'suelo' | 'ambiente' | 'luz' | 'fuerza' | 'fo
 const MOMENTOS: Record<'noche' | 'amanecer' | 'dia' | 'atardecer', Momento> = {
   noche: { cielo: 0x8296dc, suelo: 0x45456a, ambiente: 1.15, luz: 0xa9bcff, fuerza: 0.6, fondo: 0x222c55, cenit: 0x0e1436 },
   amanecer: { cielo: 0xf6d2c4, suelo: 0x8d7a86, ambiente: 1.5, luz: 0xffbd8c, fuerza: 1.1, fondo: 0xf4bfa3, cenit: 0x8197cc },
-  dia: { cielo: 0xe4f2ff, suelo: 0x9a8f7c, ambiente: 1.7, luz: 0xfff1d6, fuerza: 2.2, fondo: 0xa9d3ee, cenit: 0x5f9fd8 },
+  dia: { cielo: 0xe4f2ff, suelo: 0x9a8f7c, ambiente: 1.4, luz: 0xffecca, fuerza: 2.7, fondo: 0xb2d5ec, cenit: 0x5594d2 },
   atardecer: { cielo: 0xf0b9b0, suelo: 0x80687e, ambiente: 1.45, luz: 0xff9c68, fuerza: 1.1, fondo: 0xec9a78, cenit: 0x6462a4 },
 };
 const GRIS: Momento = { cielo: 0xccd3de, suelo: 0x85838a, ambiente: 1.35, luz: 0xdfe4ec, fuerza: 0.5, fondo: 0x9aa6b6, cenit: 0x7b8799 };

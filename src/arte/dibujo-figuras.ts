@@ -25,12 +25,14 @@ function crearMaterial(): MeshLambertMaterial {
       .replace('#include <common>', `#include <common>
 attribute vec2 rasgo;
 varying vec3 vPunto;
+varying vec3 vCaja;
 varying float vGolpe;`)
       .replace('#include <begin_vertex>', `vec3 transformed = position;
 transformed.xz *= mix(1.0, rasgo.x, position.y + 0.5);
 vec3 medida = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-vPunto = (position * medida - normal * 0.004) * 32.0 + float(gl_InstanceID % 61) * 7.0;
-vGolpe = rasgo.y;`)
+vPunto = (position * medida - normal * 0.004) * 64.0 + float(gl_InstanceID % 61) * 7.0;
+vGolpe = rasgo.y;
+vCaja = position;`)
       .replace('#include <fog_vertex>', `#ifdef USE_FOG
 vec3 hastaCamara = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz - cameraPosition;
 vFogDepth = max(length(hastaCamara.xz), abs(hastaCamara.y));
@@ -38,11 +40,13 @@ vFogDepth = max(length(hastaCamara.xz), abs(hastaCamara.y));
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec3 vPunto;
+varying vec3 vCaja;
 varying float vGolpe;
 float azar(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-float tono = azar(floor(vPunto));
-diffuseColor.rgb *= tono < 0.16 ? 0.84 : tono > 0.86 ? 1.13 : 1.0;
+// Grano fino, manchas suaves y cada pieza algo más oscura por abajo: así no parece de plástico ni a cuadros.
+diffuseColor.rgb *= 1.0 + (azar(floor(vPunto)) - 0.5) * 0.13 + (azar(floor(vPunto / 4.0) + 9.0) - 0.5) * 0.05;
+diffuseColor.rgb *= mix(0.8, 1.05, smoothstep(-0.5, 0.35, vCaja.y));
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.35, 0.28), vGolpe * 0.75);`);
   };
   return m;

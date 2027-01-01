@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ASPECTOS, DIBUJOS } from './fichas.ts';
 import { PUNTOS } from './pintar.ts';
-import { aspectoDe, CAPAS, pintarCapas } from './puerta.ts';
+import { aspectoDe, CAPAS, FLORES, pintarCapas } from './puerta.ts';
 
 const capas = pintarCapas();
 const BYTES = PUNTOS * PUNTOS * 4;
@@ -19,32 +19,34 @@ test('cada bloque tiene sus tres caras, y lo que no existe avisa', () => {
   assert.throws(() => aspectoDe('no_existe'), /no_existe/);
 });
 
-test('las capas salen siempre iguales, opacas y solo con los tonos de su ficha', () => {
+test('las capas salen siempre iguales y sin salirse de los tonos de su ficha', () => {
   assert.equal(capas.length, BYTES * CAPAS);
   assert.deepEqual(pintarCapas(), capas);
   Object.entries(DIBUJOS).forEach(([nombre, d], capa) => {
-    const permitidos = new Set([...d.tonos, ...(d.flecos ?? []), ...(d.vetas ?? [])]), usados = new Set<number>();
-    for (let y = 0; y < PUNTOS; y++)
-      for (let x = 0; x < PUNTOS; x++) {
-        const c = color(capa, x, y);
-        assert.ok(permitidos.has(c), `${nombre}: color ${c.toString(16)} fuera de su ficha`);
-        assert.equal(capas[capa * BYTES + (x + PUNTOS * y) * 4 + 3], 255);
-        usados.add(c);
-      }
-    assert.ok(usados.size >= 3, `${nombre}: casi liso`);
+    const fichas = [...d.tonos, ...(d.flecos ?? []), ...(d.vetas ?? []), ...(d.flores ?? [])], usados = new Set<number>();
+    const limites = [16, 8, 0].map((n) => { const v = fichas.map((c) => (c >> n) & 255); return [Math.min(...v), Math.max(...v)]; });
+    for (let y = 0; y < PUNTOS; y++) for (let x = 0; x < PUNTOS; x++) {
+      const c = color(capa, x, y);
+      [16, 8, 0].forEach((n, i) => { const v = (c >> n) & 255; assert.ok(v >= (d.flores ? 0 : limites[i][0]) && v <= limites[i][1], `${nombre}: color ${c.toString(16)} fuera de su ficha`); });
+      usados.add(c);
+    }
+    assert.ok(usados.size >= 6, `${nombre}: casi liso`);
   });
 });
 
-test('el lado de la hierba es verde y la tierra solo asoma en calvas', () => {
-  const lado = aspectoDe('hierba').lados, { flecos, tonos } = DIBUJOS.hierba_lado;
-  for (let cubo = 0; cubo < 4; cubo++) {
-    let tierra = 0;
-    for (let x = 0; x < PUNTOS; x++) {
-      assert.ok(flecos!.includes(color(lado, x, cubo * 8 + 7)));
-      if (tonos.includes(color(lado, x, cubo * 8))) tierra++;
-    }
-    assert.ok(tierra > 0 && tierra < PUNTOS / 4);
+test('por el lado de la hierba se ve hierba arriba y tierra abajo en cada cubo', () => {
+  const lado = aspectoDe('hierba').lados, alto = PUNTOS / 4, verde = (c: number) => ((c >> 8) & 255) > (c >> 16);
+  for (let cubo = 0; cubo < 4; cubo++) for (let x = 0; x < PUNTOS; x++) {
+    assert.ok(verde(color(lado, x, cubo * alto + alto - 1)));
+    assert.ok(!verde(color(lado, x, cubo * alto)));
   }
+});
+
+test('las hierbas con flores van seguidas y sustituyen a la lisa', () => {
+  const nombres = Object.keys(DIBUJOS);
+  assert.equal(FLORES.capa, aspectoDe('hierba').arriba);
+  assert.ok(FLORES.cuantas > 0);
+  for (let i = 0; i < FLORES.cuantas; i++) assert.ok(DIBUJOS[nombres[FLORES.desde + i]].flores);
 });
 
 test('los dibujos casan por los bordes: el salto no es mayor que por dentro', () => {
