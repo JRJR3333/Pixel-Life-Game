@@ -11,7 +11,7 @@ const A = CON_MARGEN, CAPA = A * A;
 /**
  * Lo que se dibuja, ordenado por hacia dónde mira cada cara: así, de lo lejano se salta lo que da la espalda.
  * datos: cuatro vértices por cara y cuatro números por vértice (8 bytes): x + z * 64, y desde el fondo del mundo,
- * capa + cara * 1024 + luz * 8192, y opacidad.
+ * capa + cara * 1024 + luz * 8192, y opacidad en los líquidos o luz de cada esquina en los sólidos (`rincones`).
  */
 export interface Caras {
   datos: Uint16Array;
@@ -127,9 +127,12 @@ function unir(usar: (a: number, b: number, ancho: number, alto: number, clave: n
   for (let b = 0; b < ZONA; b++) while (filas[b]) {
     const a = primero(filas[b]), m = a + b * ZONA, clave = mascara[m];
     let ancho = 1, alto = 1;
-    while (a + ancho < ZONA && (filas[b] >>> (a + ancho)) & 1 && mascara[m + ancho] === clave) ancho++;
+    // La sombra de las esquinas va de una punta a otra del rectángulo: solo se alarga por donde no cambia.
+    const s = clave >> 24 ? 255 : clave >> 16, aLoAncho = ((s ^ (s >> 2)) & 3) === 0 && ((s >> 4) & 3) === ((s >> 6) & 3);
+    const aLoAlto = (s & 3) === ((s >> 6) & 3) && ((s >> 2) & 3) === ((s >> 4) & 3);
+    if (aLoAncho) while (a + ancho < ZONA && (filas[b] >>> (a + ancho)) & 1 && mascara[m + ancho] === clave) ancho++;
     const tramo = ancho === ZONA ? -1 : ((1 << ancho) - 1) << a;
-    crecer: for (; b + alto < ZONA && (filas[b + alto] & tramo) === tramo; alto++) {
+    if (aLoAlto) crecer: for (; b + alto < ZONA && (filas[b + alto] & tramo) === tramo; alto++) {
       for (let t = 0; t < ancho; t++) if (mascara[m + t + alto * ZONA] !== clave) break crecer;
     }
     for (let f = 0; f < alto; f++) filas[b + f] &= ~tramo;
@@ -181,7 +184,7 @@ export function mallarZona(cubos: Uint16Array, suelo: Int16Array, y0: number, t:
           const a = primero(quedan), p = base + b * pw + a * pu, n = cubos[p], v = p + vecino;
           const y = ((v / CAPA) | 0) - 1 + y0, luz = t.brilla[n] ? BRILLA : luzA(suelo[v % CAPA] - y);
           // Los 16 bits de abajo van tal cual al vértice.
-          mascara[a + b * ZONA] = t.capas[n * 6 + cara] | (cara << 10) | (luz << 13) | (t.opacidad[n] << 16) | ((liquido >>> a) & 1) << 24;
+          mascara[a + b * ZONA] = t.capas[n * 6 + cara] | (cara << 10) | (luz << 13) | (((liquido >>> a) & 1 ? t.opacidad[n] : cara !== ARRIBA || t.brilla[n] ? 255 : rincones(cubos, t.tipo, v, pu, pw)) << 16) | ((liquido >>> a) & 1) << 24;
         }
       }
       if (!alguna) continue;
@@ -192,6 +195,15 @@ export function mallarZona(cubos: Uint16Array, suelo: Int16Array, y0: number, t:
     }
   }
 }
+/**
+ * Luz que llega a cada esquina de una cara, en dos bits cada una: 3 si está despejada, 1 si la toca un cubo y 0 si dos.
+ * Con más casos o en más caras, los rectángulos se parten mucho más: así son un 15 % más de caras; con todo, un 75 %.
+ */
+function rincones(cubos: Uint16Array, tipo: Uint8Array, v: number, pu: number, pw: number): number {
+  const u0 = tipo[cubos[v - pu]] & 1, u1 = tipo[cubos[v + pu]] & 1, w0 = tipo[cubos[v - pw]] & 1, w1 = tipo[cubos[v + pw]] & 1;
+  return LUZ_RINCON[u0 + w0] | (LUZ_RINCON[u1 + w0] << 2) | (LUZ_RINCON[u1 + w1] << 4) | (LUZ_RINCON[u0 + w1] << 6);
+}
+const LUZ_RINCON = [3, 1, 0];
 /** Lo que cambia el índice al avanzar un cubo en cada eje. */
 const PASOS = [1, CAPA, A];
 

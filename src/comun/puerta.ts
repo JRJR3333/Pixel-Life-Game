@@ -91,7 +91,7 @@ export interface Generador {
 
 /**
  * Cómo se ve un bloque: número de capa de cada cara, opacidad y brillo de 0 a 1, y color para el mapa.
- * Cada capa son 32 × 32 puntos que cubren 4 × 4 cubos. Arriba y abajo se coloca con x, z; a los lados, con x o z, e y.
+ * Cada capa son 64 × 64 puntos que cubren 4 × 4 cubos. Arriba y abajo se coloca con x, z; a los lados, con x o z, e y.
  */
 export interface Aspecto {
   arriba: number; lados: number; abajo: number;
@@ -104,7 +104,12 @@ export interface Arte {
   aspectoDe(id: string): Aspecto;
   /** Cuántas capas hay; como mucho 1.024. */
   CAPAS: number;
-  /** RGBA en sRGB, capa tras capa. La fila 0 de cada una es la de abajo. */
+  /** La capa del suelo que a veces se cambia por otra con flores, y cuáles son esas: `cuantas` seguidas a partir de `desde`. */
+  FLORES: { capa: number; desde: number; cuantas: number };
+  /**
+   * RGB en sRGB, capa tras capa; la fila 0 de cada una es la de abajo. La cuarta cifra no es opacidad: dice cuánto varía
+   * el color de un cubo a otro y de una zona a otra.
+   */
   pintarCapas(): Uint8Array;
 }
 

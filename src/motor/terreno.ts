@@ -3,7 +3,7 @@
 import {
   BufferAttribute, BufferGeometry, Group, IntType, Mesh, Sphere, Vector3, type DataArrayTexture, type MeshLambertMaterial,
 } from 'three';
-import { CAPAS, pintarCapas } from '../arte/puerta.ts';
+import { CAPAS, FLORES, pintarCapas } from '../arte/puerta.ts';
 import { copiaCercana, CUBO, Estado, MUNDO, type Celda, type Datos, type EstadoEn, type Punto, type TodosLosCubos } from '../comun/puerta.ts';
 import { BLOQUES, crearGenerador } from '../mundo/puerta.ts';
 import { Almacen } from './almacen.ts';
@@ -83,7 +83,7 @@ const DESPUES = 32; // metros más allá de lo que se ve en los que aún se cons
 export function crearTerreno(semilla: string, ajustes: Ajustes, cambios: Cambios): Terreno {
   const objeto = new Group();
   const textura = crearTextura(pintarCapas(), CAPAS);
-  const material = crearMaterial(textura, false), materialAgua = crearMaterial(textura, true), materialSombra = crearMaterialSombra();
+  const material = crearMaterial(textura, false, FLORES), materialAgua = crearMaterial(textura, true, FLORES), materialSombra = crearMaterialSombra();
   const almacen = new Almacen(BLOQUES);
   const generador = crearGenerador(semilla), pies = generador.nacimiento();
   const nacimiento = { x: (pies.x + 0.5) * CUBO, y: pies.y * CUBO, z: (pies.z + 0.5) * CUBO };
