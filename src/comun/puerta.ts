@@ -102,7 +102,7 @@ export interface Aspecto {
 export interface Arte {
   /** Falla si el aspecto no existe. */
   aspectoDe(id: string): Aspecto;
-  /** Cuántas capas hay; como mucho 256. */
+  /** Cuántas capas hay; como mucho 1.024. */
   CAPAS: number;
   /** RGBA en sRGB, capa tras capa. La fila 0 de cada una es la de abajo. */
   pintarCapas(): Uint8Array;

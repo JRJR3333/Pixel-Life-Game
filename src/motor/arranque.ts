@@ -65,6 +65,8 @@ function arrancar(cambios: Cambios, partida: Partida) {
   const terreno = crearTerreno(SEMILLA, ajustes, cambios);
   escena.add(terreno.objeto);
   dibujante.initTexture(terreno.textura);
+  // Three.js recupera lo suyo; el terreno no guarda copia y se vuelve a generar.
+  lienzo.addEventListener('webglcontextrestored', () => terreno.rehacer());
   let jugador: Jugador | null = null;
   const dondeEstaba = partida.guardadas.pies, pies: Punto = { ...(CON_VIDA && esPunto(dondeEstaba) ? dondeEstaba : terreno.nacimiento) };
   const sucesos = crearSucesos();

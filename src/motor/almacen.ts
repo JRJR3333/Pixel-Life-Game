@@ -1,9 +1,9 @@
 // Cubos de las zonas cercanas, en memoria. Responde a las reglas qué hay en cada sitio.
 import { Estado, MUNDO, type Bloque, type EstadoEn } from '../comun/puerta.ts';
-import { ZONA } from './mallar.ts';
+import { bytesDe, leerZona, ponerEnZona, ZONA, zonaLisa, type Zona } from './zona.ts';
 
 /** Una columna de zonas. Por encima de `hasta` solo hay aire. */
-interface Columna { hasta: number; suelo: number; zonas: Map<number, Uint8Array | number> }
+interface Columna { hasta: number; suelo: number; zonas: Map<number, Zona | number> }
 const POR_LADO = MUNDO.lado / ZONA, VUELTA = MUNDO.lado - 1;
 
 export class Almacen {
@@ -17,7 +17,7 @@ export class Almacen {
 
   static clave = (tx: number, tz: number): number => (tx & (POR_LADO - 1)) + (tz & (POR_LADO - 1)) * POR_LADO;
 
-  guardar(clave: number, zonas: { zy: number; datos: Uint8Array | number }[], suelo = 0): void {
+  guardar(clave: number, zonas: { zy: number; datos: Zona | number }[], suelo = 0): void {
     let c = this.columnas.get(clave);
     if (!c) {
       this.columnas.set(clave, c = { hasta: Math.max(...zonas.map((z) => z.zy)), suelo, zonas: new Map() });
@@ -40,15 +40,15 @@ export class Almacen {
     if (!c) return -1;
     if (y >> 5 > c.hasta) return 0;
     const d = c.zonas.get(y >> 5);
-    return d === undefined ? -1 : typeof d === 'number' ? d : d[(x & 31) + 32 * ((z & 31) + 32 * (y & 31))];
+    return d === undefined ? -1 : typeof d === 'number' ? d : leerZona(d, x, y, z);
   }
   /** Cambia un cubo de una zona que ya está, o del aire de encima. */
   poner(x: number, y: number, z: number, bloque: number): void {
     const c = this.columnas.get(Almacen.clave(x >> 5, z >> 5))!, zy = y >> 5;
     while (c.hasta < zy) c.zonas.set(++c.hasta, 0);
     let d = c.zonas.get(zy)!;
-    if (typeof d === 'number') c.zonas.set(zy, d = new Uint8Array(ZONA ** 3).fill(d));
-    d[(x & 31) + 32 * ((z & 31) + 32 * (y & 31))] = bloque;
+    if (typeof d === 'number') c.zonas.set(zy, d = zonaLisa(d));
+    ponerEnZona(d, x, y, z, bloque);
   }
 
   /** ¿Falta esta zona de una columna que sí está? */
@@ -57,6 +57,8 @@ export class Almacen {
     return !!c && zy >= 0 && zy <= c.hasta && !c.zonas.has(zy);
   }
   get zonas(): number { let n = 0; for (const c of this.columnas.values()) n += c.zonas.size; return n; }
+
+  get bytes(): number { let n = 0; for (const c of this.columnas.values()) for (const z of c.zonas.values()) n += bytesDe(z); return n; }
 
   readonly estadoEn: EstadoEn = (x, y, z) => {
     if (y < 0) return Estado.solido;
@@ -69,6 +71,6 @@ export class Almacen {
     if (y >> 5 > c.hasta) return Estado.aire;
     const d = c.zonas.get(y >> 5);
     if (d === undefined) return Estado.sinCargar;
-    return this.estados[typeof d === 'number' ? d : d[(x & 31) + 32 * ((z & 31) + 32 * (y & 31))]];
+    return this.estados[typeof d === 'number' ? d : leerZona(d, x, y, z)];
   };
 }
