@@ -1,8 +1,8 @@
 // Lo construido, guardado en el navegador. Se guardan ids de bloque, no números: los números cambian entre versiones.
 import type { Bloque } from '../comun/puerta.ts';
+import { abrirBase, esperar } from './bases.ts';
 import type { Cambios } from './cambios.ts';
 
-const BASE = 'pixel-life-game', TABLA = 'cambios';
 const ESPERA = 500; // ms: como mucho un guardado en este tiempo
 
 /** Una zona cambiada. `valores` apunta a `nombres`, con un byte si caben: las partidas de antes llevan dos. */
@@ -33,20 +33,18 @@ export function desempaquetar(z: ZonaGuardada, bloques: readonly Bloque[]): { zo
   return { zona, perdidos };
 }
 
-const esperar = <T>(p: IDBRequest<T>) => new Promise<T>((si, no) => { p.onsuccess = () => si(p.result); p.onerror = () => no(p.error); });
+export const abrirCambios = () => abrirBase('pixel-life-game', 'cambios');
+/** Claves: [mundo, columna, altura de zona]. */
+export const deMundo = (mundo: string) => IDBKeyRange.bound([mundo], [mundo, []]);
 
 /**
  * Carga en `cambios` lo guardado de este mundo y, desde entonces, guarda cada zona que se toque.
- * mundo: semilla y versión del generador; otra versión es otro mundo, y lo de la anterior no se borra.
+ * mundo: la clave con la que se guarda.
+ * Devuelve cómo dejarlo: guarda lo que falte y se resuelve cuando está escrito.
  * hasta: si se corta antes de terminar de cargar, no se guarda nada en esta sesión.
  */
-export async function abrirGuardado(mundo: string, cambios: Cambios, bloques: readonly Bloque[], hasta: AbortSignal): Promise<void> {
-  const abrir = indexedDB.open(BASE, 1);
-  abrir.onupgradeneeded = () => abrir.result.createObjectStore(TABLA);
-  const base = await esperar(abrir);
-  // Claves: [mundo, columna, altura de zona].
-  const rango = IDBKeyRange.bound([mundo], [mundo, []]);
-  const tabla = base.transaction(TABLA).objectStore(TABLA);
+export async function abrirGuardado(mundo: string, cambios: Cambios, bloques: readonly Bloque[], hasta: AbortSignal): Promise<() => Promise<void>> {
+  const base = await abrirCambios(), tabla = base.leer(), rango = deMundo(mundo);
   const [claves, zonas] = await Promise.all([esperar(tabla.getAllKeys(rango)), esperar(tabla.getAll(rango))]);
   hasta.throwIfAborted(); // ya se está jugando sin esto: no se mezcla
   const perdidos = new Map<string, Map<number, string>>();
@@ -56,24 +54,31 @@ export async function abrirGuardado(mundo: string, cambios: Cambios, bloques: re
     if (d.perdidos.size) perdidos.set(`${clave},${zy}`, d.perdidos);
   });
 
-  let reloj = 0;
+  let reloj = 0, ultimo = Promise.resolve();
   const guardar = () => {
     clearTimeout(reloj);
     reloj = 0;
     const tocadas = cambios.sacarTocadas();
     if (!tocadas.length) return;
-    const t = base.transaction(TABLA, 'readwrite'), donde = t.objectStore(TABLA);
+    const t = base.escribir(), donde = t.tabla;
     for (const { clave, zy, zona } of tocadas) {
       const p = perdidos.get(`${clave},${zy}`);
       for (const i of zona.keys()) p?.delete(i);
       donde.put(empaquetar(zona, bloques, p), [mundo, clave, zy]);
     }
-    t.commit(); // sin esperar: la página puede estar cerrándose
-    t.onerror = t.onabort = () => { console.error('No se ha podido guardar', t.error); };
+    t.ya(); // sin esperar: la página puede estar cerrándose
+    ultimo = t.fin.catch((error) => { console.error('No se ha podido guardar', error); });
   };
   cambios.alTocar = () => { reloj ||= window.setTimeout(guardar, ESPERA); };
+  const fin = new AbortController();
   // En el móvil la página puede cerrarse sin avisar: se guarda en cuanto se oculta.
-  document.addEventListener('visibilitychange', () => { if (document.hidden) guardar(); });
-  addEventListener('pagehide', guardar);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) guardar(); }, { signal: fin.signal });
+  addEventListener('pagehide', guardar, { signal: fin.signal });
   void navigator.storage?.persist?.();
+  return () => {
+    fin.abort();
+    guardar();
+    cambios.alTocar = () => {};
+    return ultimo;
+  };
 }

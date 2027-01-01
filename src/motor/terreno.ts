@@ -59,6 +59,8 @@ export interface Terreno {
   readonly preparado: number;
   /** Vuelve a cargarlo todo: el navegador ha tirado lo que había en la gráfica. */
   rehacer(): void;
+  /** Para los hilos y suelta lo de la gráfica. Después ya no sirve. */
+  destruir(): void;
   /** El relieve con árboles visto desde arriba, en cubos. Espera a que no falte terreno por cargar. */
   relieve(x0: number, z0: number, paso: number, lado: number): Promise<Relieve>;
   datos(): Datos;
@@ -380,6 +382,12 @@ export function crearTerreno(semilla: string, ajustes: Ajustes, cambios: Cambios
     rehacer() {
       for (const t of trozos.values()) soltar(t);
       cambio = true;
+    },
+    destruir() {
+      for (const o of obreros) o.hilo.terminate();
+      URL.revokeObjectURL(direccion);
+      for (const t of trozos.values()) soltar(t);
+      for (const m of [material, materialAgua, materialSombra, textura]) m.dispose();
     },
     hondura(p) {
       const cx = Math.floor(p.x / CUBO), cz = Math.floor(p.z / CUBO);
